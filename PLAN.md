@@ -293,7 +293,9 @@ Criterion 6: issue #64 produced one task start, one branch and PR #65; repeated 
 over about nine minutes produced no second task, PR or branch. PR #65 was approved and
 merged by the owner (`db3e881`); issue #64 is closed. Old bot-authored issues in eligible
 repositories that the new author filter picked up were closed, and queued tasks already
-created for them were cancelled. Still pending: criteria 7–10.
+created for them were cancelled. Criterion 7: non-whitelisted `agent4mpgp` opened issue
+#68, assigned it to `ai-vibeqodez` and commented on it. Two scanner polls later the bot
+had left no comment, branch or PR, and `/queue` was empty. Still pending: criteria 8–10.
 
 ## 10. Repository reset (inside Phase 1)
 
