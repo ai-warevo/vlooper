@@ -311,7 +311,10 @@ scrape exposed only `vlooper_up`, so the full SPEC §15 metric set was implement
 2.0.10 and needs a post-deploy check. The owner confirmed both scheduled digests arrived
 at 09:00 and 21:00. Criterion 10 waits for the 2.0.10 deploy with the expanded
 `/metrics`, the provider switch to DeepSeek (so cost is reported), and then the clean
-week.
+week. As of 2026-12-16 the deploy and provider switch are done; the clean week has not
+started. TODO: start the 7-day unattended soak when there is time, record start/end UTC,
+vLooper cost, disk usage, container restarts and the matching DeepSeek usage, then close
+criterion 10.
 
 ## 10. Repository reset (inside Phase 1)
 
