@@ -1,27 +1,29 @@
 # AGENTS.md — Engineering Rules for vLooper v2
 
-These are non-negotiable rules for any agent working on this repository. The contract is
-[SPEC.md](SPEC.md); the order of work is [PLAN.md](PLAN.md). When this file and the spec
-disagree, the spec wins.
+These are non-negotiable rules for any agent working on this repository. The README
+describes the system; open tasks are one file each in `todo/` (existing repository issues
+stay on GitHub). When this file and the README disagree, the security and execution
+boundaries here win.
 
-## 1. Scope and phases
+## 1. Scope and tasks
 
-* Build only what the current phase of `PLAN.md` requires. Nothing from a later phase is
-  implemented early; add configuration fields only when the phase consumes them.
-* One phase = one reviewable change set. Never leave `main` unbuildable.
+* Do only the work described by the task file in `todo/` or the linked issue. Nothing
+  speculative or from a later task is built early; add configuration fields only when the
+  task consumes them.
+* One task = one reviewable change set. Never leave `main` unbuildable.
 * Development changes are committed locally on `main`; the owner reviews and pushes.
   Agents do not push or open pull requests for vLooper changes. The `ai-vibeqodez` fork
   and PR flow in §5 applies to the bot's work on target repositories.
-* Record deviations from the spec in the commit message or the phase status, not silently
-  in code.
+* Record deviations from the task in the commit message or close-out note, not silently in
+  code.
 
 ## 2. Layout and boundaries
 
 * Source lives under `src/vlooper/`, tests under `tests/`, deployment assets under
-  `deploy/`. The target module layout is `PLAN.md` §0; do not invent a second one.
+  `deploy/`. Keep the existing module layout; do not invent a second one.
 * `agent/opencode.py` is the only module that knows the OpenCode CLI and its event format.
   The CLI is pinned to OpenCode V2 `2.5.1`; the invocation and event names are fixed by
-  `SPEC.md` §6 and [docs/OPENCODE-SPIKE.md](docs/OPENCODE-SPIKE.md).
+  [docs/OPENCODE-SPIKE.md](docs/OPENCODE-SPIKE.md) and covered by the runner tests.
 * `github/client.py` is the only module that runs `gh`. `github/fork.py` owns the
   fork/clone/fetch/rebase/push git plumbing and `pipeline/workspace.py` owns branch, diff
   and commit operations. The OpenCode implementer never commits, pushes, or opens PRs;
@@ -60,8 +62,8 @@ do not solve the problem.
 * Git credentials go through `GIT_ASKPASS`, never in URLs, remotes, arguments or logs.
 * The container boundary is the real sandbox: non-root uid 10001, read-only root, `/data`
   volume, `cap_drop: ALL`, no Docker socket, explicit OpenCode `external_directory` deny.
-* Egress is limited to the allowlisted hosts in `SPEC.md` §14; nothing may bypass the
-  stack proxy.
+* Egress is limited to the allowlist configured in the `vpsqa` stack; nothing may bypass
+  the stack proxy.
 
 ## 5. GitHub and delivery rules
 
@@ -83,4 +85,5 @@ itself follows §1.
 * Telegram silently drops updates from ids outside `TG_ALLOWED_USER_IDS` (no reply, no
   sender id in logs).
 * A guard trip stops the run with a documented reason code, commits and pushes WIP, ensures
-  a draft PR exists, and notifies the owner. Crash recovery follows `SPEC.md` §12.
+  a draft PR exists, and notifies the owner. Crash recovery is defined by the current
+  implementation and tests.

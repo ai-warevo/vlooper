@@ -7,49 +7,51 @@ pager and the remote control.
 
 v2 is a rewrite. The v1 tree is preserved in history under the `v1-final` tag.
 
-## Contract and plan
+## Documentation
 
-* [SPEC.md](SPEC.md) — the contract: actors, triggers, task lifecycle, GitHub protocol,
-  OpenCode invocation, checks, guards, storage, Telegram, security.
-* [PLAN.md](PLAN.md) — phase order, definition of done and verification for each phase.
-* [docs/OPENCODE-SPIKE.md](docs/OPENCODE-SPIKE.md) — Phase 0 spike: verified OpenCode V2
-  2.5.1 CLI, event stream, cost and config behaviour.
 * [AGENTS.md](AGENTS.md) — engineering rules for this repository.
+* [todo/](todo/) — the local backlog: one task per file. Open repository issues stay on
+  GitHub.
+* [docs/OPENCODE-SPIKE.md](docs/OPENCODE-SPIKE.md) — the OpenCode V2 2.5.1 spike: CLI,
+  event stream, cost and config behaviour.
 
 ## Status
 
-Phase 0 (OpenCode spike) and Phase 1 (skeleton) are done. Phase 2 (merged as PR #35) adds
-the GitHub layer: an async `gh` wrapper with per-role tokens and rate-limit mapping, the
-T1–T4 scanner with author whitelist and watermarks, fork/clone/fetch/rebase/push helpers,
-draft PR create/reuse, reviewer posting, merge polling and the `ci_available` preflight.
+vLooper v2 is implemented and deployed. Production runs the image from `VERSION` inside
+the `vpsqa` stack.
 
-Phase 3 adds the OpenCode runner: the pinned V2 invocation, a filtered child environment,
+The GitHub layer (PR #35) provides an async `gh` wrapper with per-role tokens and
+rate-limit mapping, the T1–T4 scanner with author whitelist and watermarks,
+fork/clone/fetch/rebase/push helpers, draft PR create/reuse, reviewer posting, merge
+polling and the `ci_available` preflight.
+
+The OpenCode runner provides the pinned V2 invocation, a filtered child environment,
 streaming NDJSON events with a redacted zstd transcript, cost/token accounting, and
-SIGTERM→SIGKILL abort. It also adds the loop guards (wall clock, steps, file progress,
+SIGTERM→SIGKILL abort. It also includes the loop guards (wall clock, steps, file progress,
 repeated tool input, tokens, repeated failures) and the implement/fix/review prompt
 templates.
 
-Phase 4 adds the task pipeline and the worker loop: issue or PR task → workspace →
+The task pipeline and worker loop cover the full path: issue or PR task → workspace →
 OpenCode implementation → detected local checks → bounded fix rounds → commit, rebase and
-force-push to the fork → draft PR. It persists transitions, agent runs, check output tails
+force-push to the fork → draft PR. They persist transitions, agent runs, check output tails
 and the OpenCode session; a single advisory-lock lease serialises work; a crash recovery
 pass stops interrupted tasks and pushes their WIP branch and draft PR.
 
-Phase 5 adds the automated review loop: the built-in `plan` agent reviews the full diff on
-the escalated model, one malformed JSON answer is re-asked, and the verdict is posted as a
+The automated review loop uses the built-in `plan` agent to review the full diff on the
+escalated model; one malformed JSON answer is re-asked, and the verdict is posted as a
 real GitHub review with the reviewer token. Requested changes go back through the
 implementer session, local checks, a new push and a fresh review; the PR becomes ready only
 on approval, bounded by `MAX_REVIEW_ROUNDS`, and a reviewer that edits the workspace has its
 changes discarded and recorded. Merge polling finishes waiting tasks once a human merges
 the PR.
 
-Phase 6 adds the Telegram control surface: aiogram long polling with a deny-all middleware
-for the owner's private chat, the `/new` repository picker with issue creation and task
-queueing, one throttled status card per task with stop/retry/open-PR buttons, `/logs`
-tails, `/cost`, `/queue`, `/pause` and `/resume`, `/hint`, `/retry`, `/digest` and the rest
-of the SPEC command set. Digests are scheduled at `DIGEST_TIMES` in the configured `TZ`,
+The Telegram control surface uses aiogram long polling with a deny-all middleware for the
+owner's private chat, the `/new` repository picker with issue creation and task queueing,
+one throttled status card per task with stop/retry/open-PR buttons, `/logs` tails,
+`/cost`, `/queue`, `/pause` and `/resume`, `/hint`, `/retry`, `/digest` and the rest of the
+command set. Digests are scheduled at `DIGEST_TIMES` in the configured `TZ`,
 stopped/failed/crash alerts are sent, and owner hints are stored in `kv` and injected into
-the next implement/fix prompt. The auth/billing/disk alert triggers landed in Phase 7.
+the next implement/fix prompt. The auth/billing/disk alert triggers are part of hardening.
 The worker also consumes T2 owner feedback on waiting PRs (marks the PR draft, runs a fix
 round, checks, pushes and re-reviews) and T4 answers on blocked issues (adds the answer as
 a hint and resumes implementation). The implementer blocks by ending its final message
@@ -58,15 +60,13 @@ comments processed, alerts Telegram and keeps the workspace until the owner answ
 Reviewer-posted reviews are recorded as processed so the bot never feeds on its own
 review output.
 
-Phase 7 adds the hardening pass: a DeepSeek 402 stops the current task with a `billing`
-alert and blocks new intake, a 429 or transport failure is retried once at the
-orchestrator level before stopping, and a GitHub 401/403 blocks intake with an alert while
-a GitHub rate limit backs off until its reset time. A maintenance loop enforces the
-7-day/10-workspace and 7-day transcript retention, blocks intake and alerts when free disk
-is below 5 GiB, and unblocks when space returns. The local Compose service has memory and
-pid limits and receives the proxy variables. The live egress-allowlist check, a real-run
-`env` token check, a week of log/disk measurements and backup/restore are still pending the
-VPS deployment.
+Hardening includes: a DeepSeek 402 stops the current task with a `billing` alert and
+blocks new intake, a 429 or transport failure is retried once at the orchestrator level
+before stopping, and a GitHub 401/403 blocks intake with an alert while a GitHub rate
+limit backs off until its reset time. A maintenance loop enforces the 7-day/10-workspace
+and 7-day transcript retention, blocks intake and alerts when free disk is below 5 GiB,
+and unblocks when space returns. The local Compose service has memory and pid limits and
+receives the proxy variables. Open work is tracked in [todo/](todo/).
 
 ## Development
 
@@ -104,8 +104,7 @@ the egress allowlist in `vpsqa`. See [.env.example](.env.example) and
 
 `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` are passed explicitly to `gh`/`git`, OpenCode
 and the Telegram client; the production stack supplies them and blocks direct egress.
-The complete environment of the final release is listed in [.env.example](.env.example);
-each phase adds the fields it needs.
+The complete environment of the final release is listed in [.env.example](.env.example).
 
 Live GitHub checks against the lab repository are skipped unless `VLOOPER_LIVE_REPO` and
 `GH_TOKEN_ENGINEER` are set; `GH_TOKEN_REVIEWER` additionally enables the reviewer test:
@@ -115,7 +114,8 @@ Live GitHub checks against the lab repository are skipped unless `VLOOPER_LIVE_R
 
 Production runs inside the `vpsqa` stack: it receives `DB_DSN`, `HTTP(S)_PROXY` and all
 secrets from the vpsqa Ansible vault. Those values are never committed here and never
-sent to the agent. See [SPEC.md](SPEC.md) §12, §14 and §17.
+sent to the agent. Deployment, the egress allowlist and secret handling are owned by
+[vpsqa](https://github.com/ai-warevo/vpsqa).
 
 ## Release
 

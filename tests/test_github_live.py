@@ -45,8 +45,8 @@ async def _prepare_pr(repo: str, workspace: Path, token: str, branch: str) -> tu
     await ensure_fork(gh, repo, org=ORG, bot_login=BOT)
     await clone_fork(repo, workspace, org=ORG, bot_login=BOT, token=token)
     await start_branch(workspace, branch, "main", login=BOT, token=token)
-    (workspace / "PHASE2_SMOKE.md").write_text(
-        "# Phase 2 smoke\n\nAutomated fork/branch/draft-PR verification.\n", encoding="utf-8"
+    (workspace / "GITHUB_SMOKE.md").write_text(
+        "# GitHub smoke\n\nAutomated fork/branch/draft-PR verification.\n", encoding="utf-8"
     )
     await _git(["add", "-A"], workspace, token)
     await _git(
@@ -57,7 +57,7 @@ async def _prepare_pr(repo: str, workspace: Path, token: str, branch: str) -> tu
             f"user.email={EMAIL}",
             "commit",
             "-m",
-            "chore: phase 2 smoke",
+            "chore: github smoke",
         ],
         workspace,
         token,
@@ -70,8 +70,8 @@ async def _prepare_pr(repo: str, workspace: Path, token: str, branch: str) -> tu
         base="main",
         branch=branch,
         bot_login=BOT,
-        title="Phase 2 smoke: fork, branch and draft PR",
-        body="Automated verification for PLAN Phase 2.",
+        title="GitHub smoke: fork, branch and draft PR",
+        body="Automated verification for the GitHub integration.",
         role=TokenRole.ENGINEER,
     )
     return gh, pr.number
@@ -80,7 +80,7 @@ async def _prepare_pr(repo: str, workspace: Path, token: str, branch: str) -> tu
 def test_live_fork_branch_draft_pr(tmp_path: Path) -> None:
     repo = _repo()
     token = _engineer_token()
-    branch = f"vlooper/phase2-smoke-{int(time.time())}"
+    branch = f"vlooper/github-smoke-{int(time.time())}"
     workspace = tmp_path / "workspace"
 
     async def scenario() -> None:
@@ -92,8 +92,8 @@ def test_live_fork_branch_draft_pr(tmp_path: Path) -> None:
             base="main",
             branch=branch,
             bot_login=BOT,
-            title="Phase 2 smoke: fork, branch and draft PR",
-            body="Automated verification for PLAN Phase 2.",
+            title="GitHub smoke: fork, branch and draft PR",
+            body="Automated verification for the GitHub integration.",
             role=TokenRole.ENGINEER,
         )
         assert again.number == number
@@ -109,7 +109,7 @@ def test_live_reviewer_posts_review(tmp_path: Path) -> None:
     reviewer_token = os.environ.get("GH_TOKEN_REVIEWER", "")
     if not reviewer_token:
         pytest.skip("GH_TOKEN_REVIEWER is not set")
-    branch = f"vlooper/phase2-review-{int(time.time())}"
+    branch = f"vlooper/github-review-{int(time.time())}"
     workspace = tmp_path / "workspace"
 
     async def scenario() -> None:
@@ -120,7 +120,7 @@ def test_live_reviewer_posts_review(tmp_path: Path) -> None:
             ORG,
             number,
             "request_changes",
-            "Phase 2 live smoke review from senior-architect.",
+            "GitHub live smoke review from senior-architect.",
         )
 
     asyncio.run(scenario())
