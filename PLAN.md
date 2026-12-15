@@ -302,8 +302,9 @@ environment held only the allowed names, including `TOKENPLAN_API_KEY`, and no
 `GH_TOKEN_*`, `TG_BOT_TOKEN` or `DB_DSN`. Scans of `/data/logs` and 168 hours of
 container stdout (185432 bytes) found 0 occurrences of every configured secret value;
 all 34 test-lab PR bodies had no token or credential-name matches. Criterion 9:
-`/health` returned `{"status": "ok"}` and `/metrics` returned 200; automatic digest
-delivery at 09:00/21:00 is still pending owner confirmation. Still pending: criteria 9–10.
+`/health` returned `{"status": "ok"}` and `/metrics` returned 200; the owner confirmed
+both scheduled digests arrived at 09:00 and 21:00. Still pending: criterion 10 (one-week
+soak, disk, and cost comparison).
 
 ## 10. Repository reset (inside Phase 1)
 
