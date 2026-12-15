@@ -295,7 +295,15 @@ merged by the owner (`db3e881`); issue #64 is closed. Old bot-authored issues in
 repositories that the new author filter picked up were closed, and queued tasks already
 created for them were cancelled. Criterion 7: non-whitelisted `agent4mpgp` opened issue
 #68, assigned it to `ai-vibeqodez` and commented on it. Two scanner polls later the bot
-had left no comment, branch or PR, and `/queue` was empty. Still pending: criteria 8–10.
+had left no comment, branch or PR, and `/queue` was empty. Criterion 8: through the
+`vlooper` container the allowlisted `api.github.com` returned 200; `example.com` through
+Squid returned 403; a direct request was blocked. During a live OpenCode run the process
+environment held only the allowed names, including `TOKENPLAN_API_KEY`, and no
+`GH_TOKEN_*`, `TG_BOT_TOKEN` or `DB_DSN`. Scans of `/data/logs` and 168 hours of
+container stdout (185432 bytes) found 0 occurrences of every configured secret value;
+all 34 test-lab PR bodies had no token or credential-name matches. Criterion 9:
+`/health` returned `{"status": "ok"}` and `/metrics` returned 200; automatic digest
+delivery at 09:00/21:00 is still pending owner confirmation. Still pending: criteria 9–10.
 
 ## 10. Repository reset (inside Phase 1)
 
