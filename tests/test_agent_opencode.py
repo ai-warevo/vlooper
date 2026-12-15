@@ -16,6 +16,7 @@ from tests.opencode_support import (
 )
 from vlooper.agent.opencode import build_argv
 from vlooper.agent.provider import opencode_env
+from vlooper.metrics import Metrics
 
 
 def test_build_argv_matches_contract() -> None:
@@ -122,7 +123,8 @@ def test_run_completes_with_usage_transcript_and_filtered_env(tmp_path: Path) ->
             "TG_BOT_TOKEN": "123:secret",
             "DB_DSN": "postgresql://u:p@h/db",
         }
-        result = await make_runner(tmp_path, binary, env=source_env).run(
+        metrics = Metrics()
+        result = await make_runner(tmp_path, binary, env=source_env, metrics=metrics).run(
             task_id=42,
             run_id=7,
             title="Issue title",
@@ -145,6 +147,10 @@ def test_run_completes_with_usage_transcript_and_filtered_env(tmp_path: Path) ->
         assert result.usage.cache_read_tokens == 3
         assert result.usage.cache_write_tokens == 4
         assert result.transcript_path == tmp_path / "data" / "logs" / "42" / "7.ndjson.zst"
+        assert metrics.events["step_start"] == 2
+        assert metrics.events["step_finish"] == 2
+        assert metrics.events["text"] == 2
+        assert metrics.events["tool_use"] == 1
         transcript = read_transcript(result.transcript_path)
         assert secret not in transcript
         assert "Final summary" in transcript

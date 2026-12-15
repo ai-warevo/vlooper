@@ -22,6 +22,7 @@ from vlooper.config import ReposConfig
 from vlooper.db import create_pool, get_task, insert_task
 from vlooper.github.client import Gh, GhAuthError, GhRateLimitError
 from vlooper.github.scanner import Scanner
+from vlooper.metrics import Metrics
 from vlooper.models import State, Task, Trigger
 from vlooper.telegram.control import Control
 
@@ -105,6 +106,7 @@ def test_worker_backs_off_until_rate_limit_reset(tmp_path: Path, clean_db: str) 
             control = Control()
             stop = asyncio.Event()
             scanner = RateLimitScanner(stop)
+            metrics = Metrics()
 
             async def notify(_task: Task, _note: str | None) -> None:
                 raise AssertionError("no task should run")
@@ -125,9 +127,12 @@ def test_worker_backs_off_until_rate_limit_reset(tmp_path: Path, clean_db: str) 
                 provider_env={"DEEPSEEK_API_KEY": "worker-test-key"},
                 model_default="deepseek/deepseek-flash#high",
                 model_escalated="deepseek/deepseek-v4-pro#high",
+                metrics=metrics,
             )
             assert scanner.calls == 2
             assert scanner.called_at[1] - scanner.called_at[0] >= 0.9
+            assert len(metrics.polls) == 2
+            assert all(seconds > 0 for seconds in metrics.polls)
             assert not control.blocked
         finally:
             await pool.close()

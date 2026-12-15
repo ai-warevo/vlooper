@@ -266,8 +266,12 @@ issue PR title/body after `/retry`; comments and issue creation remain non-retry
 daily DB backup and restore remain owned by `vpsqa` per SPEC
 §12, not vlooper. Existing tests already cover env token filtering, transcript/log
 redaction and reviewer dirty-workspace discard. `repos.yaml` already matches SPEC §17.
-Verified locally: `make ci` — 147 passed, 2 skipped. Still pending: live egress allowlist,
-`env` in a real agent run, a week of logs/disk measurements, and backup/restore on the VPS.
+2026-12-15: `/metrics` exposed only `vlooper_up`; added the SPEC §15 set (tasks by state,
+finished-run duration histogram by role, cost counters by role, OpenCode event counts,
+GitHub poll latency histogram, guard trips by reason) using DB queries and in-process
+counters. Verified locally: `make ci` — 148 passed, 2 skipped. Live acceptance evidence
+for egress and agent env is in the Phase 8 status; still pending: the post-deploy metrics
+check, a week of logs/disk measurements, and backup/restore on the VPS.
 The 402/429/transport classification is text-based; the exact DeepSeek error strings were
 not observed in the Phase 0 spike and need confirmation on the first live run.
 
@@ -302,9 +306,12 @@ environment held only the allowed names, including `TOKENPLAN_API_KEY`, and no
 `GH_TOKEN_*`, `TG_BOT_TOKEN` or `DB_DSN`. Scans of `/data/logs` and 168 hours of
 container stdout (185432 bytes) found 0 occurrences of every configured secret value;
 all 34 test-lab PR bodies had no token or credential-name matches. Criterion 9:
-`/health` returned `{"status": "ok"}` and `/metrics` returned 200; the owner confirmed
-both scheduled digests arrived at 09:00 and 21:00. Still pending: criterion 10 (one-week
-soak, disk, and cost comparison).
+`/health` returned `{"status": "ok"}` and `/metrics` returned 200; at that point the
+scrape exposed only `vlooper_up`, so the full SPEC §15 metric set was implemented for
+2.0.10 and needs a post-deploy check. The owner confirmed both scheduled digests arrived
+at 09:00 and 21:00. Criterion 10 waits for the 2.0.10 deploy with the expanded
+`/metrics`, the provider switch to DeepSeek (so cost is reported), and then the clean
+week.
 
 ## 10. Repository reset (inside Phase 1)
 

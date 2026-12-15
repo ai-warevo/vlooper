@@ -5,6 +5,7 @@ import contextlib
 import logging
 import os
 import signal
+import time
 from collections.abc import Awaitable, Callable, Mapping
 
 import asyncpg
@@ -18,6 +19,7 @@ from vlooper.github.scanner import Scanner
 from vlooper.http import create_app
 from vlooper.logging import configure_logging, redact
 from vlooper.maintenance import Maintenance
+from vlooper.metrics import Metrics
 from vlooper.model_providers import load_model_providers
 from vlooper.models import State, Task, Trigger
 from vlooper.pipeline.task import StatusCallback, TaskPipeline
@@ -69,13 +71,17 @@ async def _worker_loop(
     provider_env: Mapping[str, str],
     model_default: str,
     model_escalated: str,
+    metrics: Metrics | None = None,
 ) -> None:
+    metrics = metrics if metrics is not None else Metrics()
     workflow = TaskPipeline(
         pool=pool,
         settings=settings,
         repos=repos,
         gh=gh,
-        runner=OpenCodeRunner(data_dir=settings.data_dir, provider_env=provider_env),
+        runner=OpenCodeRunner(
+            data_dir=settings.data_dir, provider_env=provider_env, metrics=metrics
+        ),
         model_default=model_default,
         model_escalated=model_escalated,
         notify=notify,
@@ -93,7 +99,11 @@ async def _worker_loop(
             await _wait(stop, settings.poll_interval)
             continue
         try:
-            triggers = await scanner.scan()
+            scan_started = time.monotonic()
+            try:
+                triggers = await scanner.scan()
+            finally:
+                metrics.record_poll(time.monotonic() - scan_started)
             resume = None if control.paused else await _select_resume(pool, triggers)
             task = None if control.paused or resume is not None else await next_new_task(pool)
         except GhRateLimitError as exc:
@@ -160,6 +170,7 @@ async def _serve(settings: Settings, repos: ReposConfig) -> None:
     )
 
     stop = asyncio.Event()
+    metrics = Metrics()
     loop = asyncio.get_running_loop()
     for signum in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(signum, stop.set)
@@ -186,7 +197,7 @@ async def _serve(settings: Settings, repos: ReposConfig) -> None:
             scanner=scanner,
             control=control,
         )
-        runner = web.AppRunner(create_app(pool))
+        runner = web.AppRunner(create_app(pool, metrics))
         await runner.setup()
         await web.TCPSite(runner, "0.0.0.0", settings.http_port).start()
         log.info("vlooper started", extra={"port": settings.http_port, "migrations": applied})
@@ -214,6 +225,7 @@ async def _serve(settings: Settings, repos: ReposConfig) -> None:
                 provider_env=provider_env,
                 model_default=providers.default_model,
                 model_escalated=providers.escalated_model,
+                metrics=metrics,
             ),
             name="worker",
         )

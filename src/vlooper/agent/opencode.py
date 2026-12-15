@@ -16,6 +16,7 @@ from vlooper.agent.process import ProcessGroup
 from vlooper.agent.provider import opencode_env
 from vlooper.agent.transcript import Transcript
 from vlooper.logging import redact
+from vlooper.metrics import Metrics
 from vlooper.model_providers import is_api_key_env
 from vlooper.models import RunOutcome, RunResult, RunUsage
 
@@ -84,6 +85,7 @@ class OpenCodeRunner:
         provider_env: Mapping[str, str],
         binary: str = "opencode",
         env: Mapping[str, str] | None = None,
+        metrics: Metrics | None = None,
         abort_grace_seconds: float = 10.0,
         watch_interval: float = 0.5,
     ) -> None:
@@ -97,6 +99,7 @@ class OpenCodeRunner:
         self._provider_env = dict(provider_env)
         self._binary = binary
         self._env = env
+        self._metrics = metrics
         self._abort_grace_seconds = abort_grace_seconds
         self._watch_interval = watch_interval
 
@@ -207,6 +210,8 @@ class OpenCodeRunner:
                     continue
                 event: Mapping[str, Any] = parsed
                 kind = event.get("type")
+                if self._metrics is not None and isinstance(kind, str) and kind:
+                    self._metrics.record_event(kind)
                 part = event.get("part")
                 part = part if isinstance(part, Mapping) else {}
                 if kind == "text":
