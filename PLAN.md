@@ -285,12 +285,14 @@ Goal: the criteria in SPEC §18 are demonstrably met.
 
 DoD: all ten acceptance criteria checked, with evidence in the PR or issue comments.
 
-Status 2026-12-15: criterion 6 verified live on `ai-warevo/vlooper-test-lab`: issue
-#64 produced one task start, one branch and PR #65; repeated scans over about nine
-minutes produced no second task, PR or branch, and #65 is approved and open for the
-owner's merge. Old bot-authored issues in eligible repositories that the new author
-filter picked up were closed. Still pending: live fix-round evidence for criterion 3 and
-criteria 7–10.
+Status 2026-12-15: criteria 3 and 6 verified live on `ai-warevo/vlooper-test-lab`.
+Criterion 3: issue #66's first pass failed `./test.sh`; the fix round corrected `power`,
+and PR #67 is approved and ready, with the failed check and fix recorded in its body.
+Criterion 6: issue #64 produced one task start, one branch and PR #65; repeated scans
+over about nine minutes produced no second task, PR or branch, and #65 is approved and
+open for the owner's merge. Old bot-authored issues in eligible repositories that the
+new author filter picked up were closed, and queued tasks already created for them were
+cancelled. Still pending: criteria 7–10.
 
 ## 10. Repository reset (inside Phase 1)
 
