@@ -52,6 +52,7 @@ def test_opencode_env_keeps_only_contract_and_opencode_values() -> None:
         "PATH": "/bin",
         "HOME": "/data",
         "LANG": "C.UTF-8",
+        "CONAN_HOME": "/opt/conan2",
         "DEEPSEEK_API_KEY": "old-key",
         "OPENCODE_X": "yes",
         "OPENCODE_CONFIG_CONTENT": "source-config",
@@ -77,6 +78,7 @@ def test_opencode_env_keeps_only_contract_and_opencode_values() -> None:
         "PATH": "/bin",
         "HOME": "/data",
         "LANG": "C.UTF-8",
+        "CONAN_HOME": "/opt/conan2",
         "DEEPSEEK_API_KEY": "new-key",
         "TOKENPLAN_API_KEY": "tokenplan-key",
         "ZAI_API_KEY": "zai-key",
@@ -115,6 +117,7 @@ def test_run_completes_with_usage_transcript_and_filtered_env(tmp_path: Path) ->
             "PATH": os.environ.get("PATH", ""),
             "HOME": str(tmp_path),
             "LANG": "C.UTF-8",
+            "CONAN_HOME": "/opt/conan2",
             "DEEPSEEK_API_KEY": "old-key",
             "OPENCODE_CUSTOM": "yes",
             "HTTP_PROXY": "http://proxy:8080",
@@ -167,6 +170,7 @@ def test_run_completes_with_usage_transcript_and_filtered_env(tmp_path: Path) ->
         assert child["env"]["PATH"] == source_env["PATH"]
         assert child["env"]["HOME"] == str(tmp_path)
         assert child["env"]["LANG"] == "C.UTF-8"
+        assert child["env"]["CONAN_HOME"] == "/opt/conan2"
         for secret_name in (
             "GH_TOKEN_ENGINEER",
             "GH_TOKEN_REVIEWER",

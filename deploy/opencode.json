@@ -1,6 +1,8 @@
 {
   "permissions": [
-    { "action": "external_directory", "resource": "*", "effect": "deny" }
+    { "action": "external_directory", "resource": "*", "effect": "deny" },
+    { "action": "external_directory", "resource": "/data/workspaces", "effect": "allow" },
+    { "action": "external_directory", "resource": "/data/workspaces/*", "effect": "allow" }
   ],
   "agent": {
     "vlooper": {

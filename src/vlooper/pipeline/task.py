@@ -65,6 +65,7 @@ class TaskPipeline:
     ) -> None:
         self._pool = pool
         self._settings = settings
+        self._sibling_names = repos.sibling_names
         self._callback = notify
         self._alert = alert
         self._block = block
@@ -293,6 +294,10 @@ class TaskPipeline:
             workspace_path(self._settings.workspace_dir, item.repo, item.kind, item.number)
             for item in active
         }
-        removed = prune_workspaces(self._settings.workspace_dir, protected=protected)
+        removed = prune_workspaces(
+            self._settings.workspace_dir,
+            protected=protected,
+            preserve_names=self._sibling_names,
+        )
         if removed:
             log.info("workspaces pruned", extra={"count": len(removed)})

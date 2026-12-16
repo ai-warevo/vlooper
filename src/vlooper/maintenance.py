@@ -10,7 +10,7 @@ from pathlib import Path
 
 import asyncpg
 
-from vlooper.config import Settings
+from vlooper.config import ReposConfig, Settings
 from vlooper.db import tasks_in_states
 from vlooper.github.client import Gh
 from vlooper.github.pr import pr_status
@@ -73,6 +73,7 @@ class Maintenance:
         *,
         pool: asyncpg.Pool,
         settings: Settings,
+        repos: ReposConfig,
         control: Control,
         gh: Gh,
         alert: Callable[[str, str], Awaitable[None]] | None = None,
@@ -86,6 +87,7 @@ class Maintenance:
             raise ValueError("min_free_gib must be positive")
         self._pool = pool
         self._settings = settings
+        self._sibling_names = repos.sibling_names
         self._control = control
         self._gh = gh
         self._alert = alert
@@ -127,7 +129,10 @@ class Maintenance:
             for task in active
         }
         removed_workspaces = prune_workspaces(
-            self._settings.workspace_dir, protected=protected_paths, now=now
+            self._settings.workspace_dir,
+            protected=protected_paths,
+            preserve_names=self._sibling_names,
+            now=now,
         )
         removed_logs = prune_logs(
             self._settings.data_dir / "logs",

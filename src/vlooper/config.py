@@ -1,5 +1,6 @@
 """Process configuration. Values come from the environment; missing required ones fail fast."""
 
+import re
 from datetime import time
 from pathlib import Path
 from typing import Literal
@@ -118,11 +119,23 @@ def _parse_digest_times(value: str) -> tuple[time, ...]:
         raise ValueError("DIGEST_TIMES must be comma-separated HH:MM values") from exc
 
 
+_SIBLING_NAME = re.compile(r"[A-Za-z0-9._-]+")
+
+
 class RepoOverride(BaseModel):
     default_branch: str | None = None
     test_command: str | None = None
     install_command: str | None = None
     check_timeout: int | None = Field(default=None, ge=1)
+    siblings: list[str] = Field(default_factory=list)
+
+    @field_validator("siblings")
+    @classmethod
+    def _check_siblings(cls, value: list[str]) -> list[str]:
+        for name in value:
+            if not _SIBLING_NAME.fullmatch(name) or name in {".", ".."}:
+                raise ValueError(f"siblings must be plain repository names, got {name!r}")
+        return value
 
 
 class ReposConfig(BaseModel):
@@ -132,6 +145,11 @@ class ReposConfig(BaseModel):
 
     def is_excluded(self, repo: str) -> bool:
         return repo in self.exclude or f"{self.org}/{repo}" in self.exclude
+
+    @property
+    def sibling_names(self) -> frozenset[str]:
+        """Sibling checkout directory names configured for any managed repository."""
+        return frozenset(name for override in self.overrides.values() for name in override.siblings)
 
 
 def load_repos(path: Path, *, expected_org: str | None = None) -> ReposConfig:

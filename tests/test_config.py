@@ -115,9 +115,38 @@ def test_static_opencode_config_keeps_permissions_and_agent_model() -> None:
     config = json.loads(path.read_text(encoding="utf-8"))
     assert "providers" not in config
     assert config["permissions"] == [
-        {"action": "external_directory", "resource": "*", "effect": "deny"}
+        {"action": "external_directory", "resource": "*", "effect": "deny"},
+        {
+            "action": "external_directory",
+            "resource": "/data/workspaces",
+            "effect": "allow",
+        },
+        {
+            "action": "external_directory",
+            "resource": "/data/workspaces/*",
+            "effect": "allow",
+        },
     ]
     assert config["agent"]["vlooper"]["model"] == "{env:MODEL_DEFAULT}"
+
+
+def test_managed_cpp_repos_have_explicit_checks() -> None:
+    path = Path(__file__).resolve().parents[1] / "repos.yaml"
+    repos = load_repos(path, expected_org="ai-warevo")
+    assert repos.overrides["smlq_sfw"].test_command == (
+        "make test PRESET=clang-22-libcxx-debug && make smoke PRESET=clang-22-libcxx-debug"
+    )
+    assert repos.overrides["smlq_sfw"].check_timeout == 3600
+    assert repos.overrides["tpl"].test_command == (
+        "make build PRESET=gcc-15-debug && make test PRESET=gcc-15-debug"
+    )
+    assert repos.overrides["tobus"].test_command == (
+        "make build PRESET=gcc-15-debug && make test PRESET=gcc-15-debug"
+    )
+    assert repos.overrides["template_cpp"].test_command == "make selftest"
+    assert repos.overrides["smlq_sfw"].siblings == ["tpl", "tobus"]
+    assert repos.overrides["tobus"].siblings == ["tpl"]
+    assert repos.sibling_names == {"tpl", "tobus"}
 
 
 def test_repos_config_loaded(tmp_path: Path) -> None:
@@ -134,6 +163,17 @@ def test_repos_config_loaded(tmp_path: Path) -> None:
     assert repos.overrides["demo"].default_branch == "main"
     with pytest.raises(ValueError, match="does not match"):
         load_repos(path, expected_org="other-org")
+
+
+@pytest.mark.parametrize("name", ["../escape", "a/b", ".", "..", ""])
+def test_repos_config_rejects_invalid_sibling_names(tmp_path: Path, name: str) -> None:
+    path = tmp_path / "repos.yaml"
+    path.write_text(
+        f"org: ai-warevo\noverrides:\n  demo:\n    siblings: ['{name}']\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValidationError):
+        load_repos(path, expected_org="ai-warevo")
 
 
 @pytest.mark.parametrize("name", ["TG_BOT_TOKEN", "TG_ALLOWED_USER_IDS", "TG_CHAT_ID"])

@@ -45,12 +45,10 @@ def test_package_scripts_select_package_manager_and_lint(tmp_path: Path) -> None
     )
 
 
-def test_go_cargo_and_no_checks(tmp_path: Path) -> None:
+def test_cargo_and_no_checks(tmp_path: Path) -> None:
     assert detect_check(tmp_path, override=None, default_timeout=10) is None
     (tmp_path / "go.mod").write_text("module demo\n", encoding="utf-8")
-    assert detect_check(tmp_path, override=None, default_timeout=10) == CheckSpec(
-        "go test ./...", 10
-    )
+    assert detect_check(tmp_path, override=None, default_timeout=10) is None
     (tmp_path / "go.mod").unlink()
     (tmp_path / "Cargo.toml").write_text("[package]\n", encoding="utf-8")
     assert detect_check(tmp_path, override=None, default_timeout=10) == CheckSpec("cargo test", 10)
@@ -61,6 +59,7 @@ def test_check_env_drops_credentials() -> None:
         {
             "PATH": "/bin",
             "HOME": "/home/test",
+            "CONAN_HOME": "/opt/conan2",
             "HTTP_PROXY": "http://proxy:8080",
             "GH_TOKEN": "ghp_secret",
             "GH_TOKEN_ENGINEER": "ghp_secret",
@@ -72,6 +71,7 @@ def test_check_env_drops_credentials() -> None:
     assert env == {
         "PATH": "/bin",
         "HOME": "/home/test",
+        "CONAN_HOME": "/opt/conan2",
         "HTTP_PROXY": "http://proxy:8080",
     }
 

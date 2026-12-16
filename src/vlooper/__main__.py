@@ -205,6 +205,7 @@ async def _serve(settings: Settings, repos: ReposConfig) -> None:
         maintenance = Maintenance(
             pool=pool,
             settings=settings,
+            repos=repos,
             control=control,
             gh=gh,
             alert=telegram.notifier.alert,

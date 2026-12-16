@@ -46,6 +46,29 @@ def test_prune_keeps_protected_and_recent_workspaces(tmp_path: Path) -> None:
     assert keep_new.is_dir() and keep_old.is_dir() and protected.is_dir()
 
 
+def test_prune_never_removes_preserved_sibling_checkouts(tmp_path: Path) -> None:
+    now = 1_000_000_000.0
+    dependency = tmp_path / "dependency"
+    other_dependency = tmp_path / "other-dependency"
+    old_workspace = tmp_path / "demo--issue1"
+    for path in (dependency, other_dependency, old_workspace):
+        path.mkdir()
+        stamp = now - 30 * 86400
+        os.utime(path, (stamp, stamp))
+
+    removed = prune_workspaces(
+        tmp_path,
+        protected=set(),
+        preserve_names={"dependency", "other-dependency"},
+        max_age_days=7,
+        max_count=0,
+        now=now,
+    )
+
+    assert removed == [old_workspace]
+    assert dependency.is_dir() and other_dependency.is_dir()
+
+
 def test_discard_changes_removes_modified_and_untracked_files(tmp_path: Path) -> None:
     import asyncio
     import subprocess

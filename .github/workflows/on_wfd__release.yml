@@ -49,6 +49,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # The combined C++ toolchain and the final image are large, and the 26.04
+      # containerd image store keeps each layer twice. Remove toolchains this build
+      # never uses before pulling/building images.
+      - name: Free runner disk
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/share/dotnet /usr/local/share/boost
+          sudo apt-get clean
+          df -h /
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -86,7 +95,31 @@ jobs:
           sbom: false
 
       - name: Smoke test the image the way deployment runs it
-        run: docker run --rm --entrypoint sh "$IMAGE:$VERSION" -c 'opencode --version && python -c "import vlooper; import vlooper.__main__" && test -r /etc/opencode/opencode.json'
+        run: |
+          docker volume create vlooper-smoke-conan >/dev/null
+          trap 'docker volume rm vlooper-smoke-conan >/dev/null' EXIT
+          docker run --rm --read-only --tmpfs /tmp:exec --tmpfs /data:uid=10001,gid=10001 \
+            --user 10001:10001 --volume vlooper-smoke-conan:/opt/conan2 \
+            --entrypoint sh "$IMAGE:$VERSION" -c '
+              set -eu
+              opencode --version
+              python -c "import sys; import vlooper; import vlooper.__main__; assert sys.version_info[:2] == (3, 12), sys.version"
+              test -r /etc/opencode/opencode.json
+              test -w /opt/conan2
+              touch /opt/conan2/.smoke-write
+              ! command -v go
+              g++-15 --version | head -1
+              clang++-22 --version | head -1
+              cmake --version | head -1
+              ninja --version
+              conan --version
+              conan remote list | grep -q "conancenter: https://center2.conan.io"
+            '
+          # The dependency cache lives on the volume, not in the image, and must survive
+          # a container restart.
+          docker run --rm --read-only --tmpfs /tmp:exec --tmpfs /data:uid=10001,gid=10001 \
+            --user 10001:10001 --volume vlooper-smoke-conan:/opt/conan2 \
+            --entrypoint sh "$IMAGE:$VERSION" -c 'test -f /opt/conan2/.smoke-write'
 
       - name: Push
         run: echo "${{ steps.meta.outputs.tags }}" | xargs -n1 docker push

@@ -106,6 +106,9 @@ Config source verified: `/etc/opencode/opencode.json` mounted read-only (project
   entry, so a deny rule must come after it — verified: the configured
   `external_directory deny` blocks reading `/etc/hostname` at runtime even with `--auto`
   (tool error `Permission denied: external_directory`, the model never saw the file).
+  The deployed config keeps that deny and allows the workspace root `/data/workspaces`
+  and its contents, so any project-owned sibling checkout is readable without naming
+  specific repositories. Credentials are not stored under `/data`.
 * `agent.<name>` accepts `model` (including `provider/model#variant`), `steps` and
   `prompt`; confirmed via `opencode debug agents`. Built-in agents: `build`, `plan`,
   `explore`, `general`, `compaction`, `summary`, `title`.

@@ -2,10 +2,18 @@
 # vpsqa (deployment) and .github (organization config) are never touched.
 org: ai-warevo
 exclude: [vpsqa, .github]
-overrides: {}
-# overrides:
-#   <repo>:
-#     default_branch: main
-#     test_command: uv run pytest -q
-#     install_command: uv sync
-#     check_timeout: 1200
+overrides:
+  smlq_sfw:
+    test_command: make test PRESET=clang-22-libcxx-debug && make smoke PRESET=clang-22-libcxx-debug
+    check_timeout: 3600
+    siblings: [tpl, tobus]
+  tpl:
+    test_command: make build PRESET=gcc-15-debug && make test PRESET=gcc-15-debug
+    check_timeout: 1800
+  tobus:
+    test_command: make build PRESET=gcc-15-debug && make test PRESET=gcc-15-debug
+    check_timeout: 1800
+    siblings: [tpl]
+  template_cpp:
+    test_command: make selftest
+    check_timeout: 1800

@@ -23,6 +23,7 @@ from vlooper.github.fork import (
     start_branch,
 )
 from vlooper.github.pr import comment_issue, comment_pr, create_draft_pr
+from vlooper.github.siblings import prepare_siblings
 from vlooper.models import Task
 from vlooper.pipeline.checks import CheckResult, CheckSpec, detect_check
 from vlooper.pipeline.report import build_pr_body, sanitize_text
@@ -86,6 +87,13 @@ class Delivery:
             workspace,
             org=self._settings.org,
             bot_login=self._bot,
+            token=self._token,
+        )
+        await prepare_siblings(
+            override.siblings if override is not None else (),
+            workspace.parent,
+            org=self._settings.org,
+            login=self._bot,
             token=self._token,
         )
         found = await checkout_existing_branch(

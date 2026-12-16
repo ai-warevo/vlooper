@@ -6,6 +6,7 @@ import re
 import shutil
 import time
 import unicodedata
+from collections.abc import Set
 from pathlib import Path
 
 from vlooper.github.client import base_env
@@ -127,11 +128,12 @@ def prune_workspaces(
     root: Path,
     *,
     protected: set[Path],
+    preserve_names: Set[str] = frozenset(),
     max_age_days: float = 7.0,
     max_count: int = 10,
     now: float | None = None,
 ) -> list[Path]:
-    """Remove old and surplus workspaces, never touching a workspace still in use."""
+    """Remove old and surplus workspaces, never touching active ones or preserved siblings."""
     if not root.is_dir():
         return []
     current = time.time() if now is None else now
@@ -139,7 +141,10 @@ def prune_workspaces(
     candidates = [
         path
         for path in root.iterdir()
-        if path.is_dir() and not path.is_symlink() and path.resolve() not in protected_paths
+        if path.is_dir()
+        and not path.is_symlink()
+        and path.name not in preserve_names
+        and path.resolve() not in protected_paths
     ]
     candidates.sort(key=lambda path: path.stat().st_mtime, reverse=True)
 

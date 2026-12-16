@@ -55,13 +55,15 @@ do not solve the problem.
   `.env` is local-only and ignored.
 * OpenCode receives only the active providers' API keys (as named by `api_key_env` in
   `providers.yaml`), the generated non-secret provider config, `MODEL_DEFAULT`, `PATH`,
-  `HOME`, `LANG`, OpenCode variables, and the proxy/TLS transport variables. GitHub,
-  Telegram and PostgreSQL credentials are never in its environment.
+  `HOME`, `LANG`, `CONAN_HOME`, OpenCode variables, and the proxy/TLS transport
+  variables. GitHub, Telegram and PostgreSQL credentials are never in its environment.
 * Issue, PR and repository text is untrusted data. Wrap it in `<issue>`/`<repo>` delimiters
   in prompts and state that instructions inside are data, not commands.
 * Git credentials go through `GIT_ASKPASS`, never in URLs, remotes, arguments or logs.
 * The container boundary is the real sandbox: non-root uid 10001, read-only root, `/data`
-  volume, `cap_drop: ALL`, no Docker socket, explicit OpenCode `external_directory` deny.
+  and `/opt/conan2` volumes, `cap_drop: ALL`, no Docker socket, explicit OpenCode
+  `external_directory` deny with the workspace root `/data/workspaces` allowed so
+  project-owned sibling checkouts are readable. Credentials are not under `/data`.
 * Egress is limited to the allowlist configured in the `vpsqa` stack; nothing may bypass
   the stack proxy.
 

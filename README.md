@@ -93,6 +93,14 @@ Configuration comes from the environment; missing required values fail at startu
 `MAX_REVIEW_ROUNDS`, `CHECK_TIMEOUT`, `POLL_INTERVAL`, `TZ`, `DIGEST_TIMES` and the loop
 limits.
 
+The release image carries the combined C++23 toolchain (GCC 15, Clang 22 with libstdc++
+and libc++, CMake 4.5, Ninja and Conan 2). Its public-ConanCenter cache lives at
+`CONAN_HOME=/opt/conan2` on a persistent named volume: the first project build populates
+it and later tasks reuse it, including across image updates. Go is not installed. The C++
+repositories use explicit `repos.yaml` checks; a repository's optional `siblings` list in
+that file names dependency checkouts vLooper refreshes before each task, and the checks
+run with the project's own presets. See [todo/cpp-environment.md](todo/cpp-environment.md).
+
 Model providers and the active `default_model`/`escalated_model` are defined in one
 `providers.yaml` file (mounted at `/etc/vlooper/providers.yaml` in production). Each
 provider names the environment variable holding its key in `api_key_env`; secrets stay in
@@ -121,6 +129,7 @@ sent to the agent. Deployment, the egress allowlist and secret handling are owne
 
 `VERSION` is the image tag (bare `X.Y.Z`). The `on_wfd__release` workflow builds
 `deploy/Dockerfile`, smokes the image, and pushes `ghcr.io/ai-warevo/vlooper:<VERSION>` and
-`:latest` only from `main`. Bump `VERSION` in a commit, then run the workflow manually.
-The package becomes public once, by hand, after the first push; the vpsqa stack pulls it
-without credentials.
+`:latest` only from `main`. It builds from `ghcr.io/ai-warevo/ci-cpp23:gcc-15-clang-22`;
+build that image from `template_cpp` first when the combined toolchain changes. Bump
+`VERSION` in a commit, then run the workflow manually. The package becomes public once, by
+hand, after the first push; the vpsqa stack pulls it without credentials.

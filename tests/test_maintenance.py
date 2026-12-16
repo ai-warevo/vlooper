@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from tests.pipeline_support import REPO, _settings
+from vlooper.config import RepoOverride, ReposConfig
 from vlooper.db import create_pool, insert_task
 from vlooper.github.client import Gh
 from vlooper.maintenance import Maintenance, prune_logs
@@ -59,7 +60,8 @@ def test_maintenance_prunes_workspaces_and_logs_for_inactive_tasks(
             assert task is not None
             active_workspace = settings.workspace_dir / "demo--issue1"
             stale_workspace = settings.workspace_dir / "demo--issue2"
-            for workspace in (active_workspace, stale_workspace):
+            sibling = settings.workspace_dir / "dep"
+            for workspace in (active_workspace, stale_workspace, sibling):
                 workspace.mkdir(parents=True)
                 _age(workspace, old)
             for task_id in (task.id, task.id + 1):
@@ -72,6 +74,10 @@ def test_maintenance_prunes_workspaces_and_logs_for_inactive_tasks(
             maintenance = Maintenance(
                 pool=pool,
                 settings=settings,
+                repos=ReposConfig(
+                    org="ai-warevo",
+                    overrides={"demo": RepoOverride(siblings=["dep"])},
+                ),
                 control=Control(),
                 gh=Gh("engineer-token", "reviewer-token"),
             )
@@ -79,6 +85,7 @@ def test_maintenance_prunes_workspaces_and_logs_for_inactive_tasks(
             assert workspaces == [stale_workspace]
             assert active_workspace.exists()
             assert not stale_workspace.exists()
+            assert sibling.is_dir()
             assert {path.parent.name for path in logs} == {str(task.id + 1)}
             assert (settings.data_dir / "logs" / str(task.id) / "1.ndjson.zst").exists()
         finally:
@@ -105,6 +112,7 @@ def test_disk_guard_blocks_alerts_once_and_recovers(
             maintenance = Maintenance(
                 pool=pool,
                 settings=settings,
+                repos=ReposConfig(org="ai-warevo"),
                 control=control,
                 gh=Gh("engineer-token", "reviewer-token"),
                 alert=alert,

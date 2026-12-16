@@ -52,15 +52,17 @@ services:
       - /tmp:exec
     volumes:
       - vlooper-data:/data
+      - vlooper-conan:/opt/conan2
       - ./providers.example.yaml:/etc/vlooper/providers.yaml:ro
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
-    mem_limit: 4g
-    pids_limit: 512
+    mem_limit: 12g
+    pids_limit: 2048
     restart: unless-stopped
 
 volumes:
   postgres-data:
   vlooper-data:
+  vlooper-conan:

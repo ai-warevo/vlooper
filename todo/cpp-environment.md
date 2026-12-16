@@ -1,13 +1,15 @@
 # C++23 environment for `smlq_sfw`, `tpl`, `tobus` and `template_cpp`
 
-**Status: pending.** Owner decisions, 2026-12-16: public ConanCenter is the registry;
+**Status: implemented 2026-12-16; owner push/deploy and production verification pending.** Owner decisions, 2026-12-16: public ConanCenter is the registry;
 reserve worst-case resources for vLooper up front instead of tuning in several rounds.
+The final design is project-agnostic: target repositories are not prewarmed into the
+shared image; vLooper's persistent Conan cache is filled by the first project build.
 The plan spans `vlooper`, `template_cpp` and `vpsqa`; no application source changes are
 planned in `smlq_sfw`, `tpl` or `tobus`.
 
 ## Why
 
-vLooper's current image is Ubuntu 24.04 with Python/uv, Node 22, Go and Rust, but no
+vLooper's current image is Ubuntu 24.04 with Python/uv, Node 22 and Rust, but no
 Clang, Ninja, Conan or the C++ test/lint tools. The four target repositories use Ubuntu
 26.04 images with GCC 15 and Clang 22 (libstdc++ and libc++), CMake 4.5, Ninja and Conan
 2. Their tests are driven by Make/CMake presets, which vLooper's automatic check
@@ -35,8 +37,9 @@ repositories without root, Docker-in-Docker or direct egress. The image contains
 - GCC 15 and Clang 22 with libstdc++ and libc++ support, matching the project presets;
 - CMake 4.5, Ninja, Make, pkg-config, gperf, ccache, gcovr, gdb, libssl-dev, zlib1g-dev;
 - `clang-format-22`, `clang-tidy-22`, `lld-22`, LLVM tools and `libclang-rt-22-dev`;
-- Conan 2 with a writable, prewarmed cache on public ConanCenter;
-- the existing Node 22/OpenCode 2.5.1, Python/uv, Go, Rust, git and gh.
+- Conan 2 with a writable, persistent cache on public ConanCenter, filled by project builds;
+- the existing Node 22/OpenCode 2.5.1, Python/uv, Rust, git and gh. Go is not
+  installed: the owner does not use it, and no managed target needs it.
 
 The final image runs as uid 10001, with read-only root and the existing `/data` volume.
 The Node builder stage may remain separate; the deployed runtime layer is 26.04. The
@@ -80,18 +83,19 @@ get 1800 seconds.
 
 1. The final vLooper image identifies as Ubuntu 26.04 and provides GCC 15, Clang 22,
    CMake >= 4.5, Ninja, Make, Conan 2, `clang-format-22`, `clang-tidy-22`, lld, gcovr,
-   sanitizer runtimes and the fuzzer runtime. Existing Node/Python/Go/Rust tools remain.
+   sanitizer runtimes and the fuzzer runtime. Existing Node/Python/Rust tools remain;
+   Go is removed, as the owner requested.
 2. Conan uses only public ConanCenter (`center2.conan.io`) and local recipes; no private
-   registry or credential is introduced. `/opt/conan2` is writable, and a prewarmed
-   cache covers the `gcc-15`, `clang-22-libstdcxx` and `clang-22-libcxx` profiles used by
-   the four repositories.
+   registry or credential is introduced. `/opt/conan2` is writable on a persistent
+   volume; project builds populate the cache once for the profiles they use, and image
+   updates do not reset it.
 3. `CONAN_HOME` reaches OpenCode and target checks, but the existing secret filtering
    still drops GitHub, Telegram, database and provider credentials. The environment
    tests cover this.
 4. `repos.yaml` runs the repository-specific checks below; vLooper does not gain a
-   generic C++ detector. Sibling checkouts needed by `tpl`/`tobus`/`smlq_sfw` are
-   available to the check, are not removed by workspace retention, and are not baked in
-   as an authoritative version of the first-party libraries.
+   generic C++ detector. Sibling checkouts are configured per repository, refreshed
+   before each task, and preserved by workspace retention; repository names are not
+   hardcoded in vLooper code or baked into the shared image.
 5. The vLooper service has `mem_limit: 12g`, `pids_limit: 2048` and no CPU quota; the
    SPEC resource budget and docs record the resulting trade-off.
 6. In a production-like container (uid 10001, read-only root, `/data` volume, allowed
@@ -113,8 +117,9 @@ get 1800 seconds.
 - Keep CMake 4.5 from the `template_cpp` image rather than the apt version; keep Ninja
   and the existing `CONAN_HOME=/opt/conan2` convention.
 - Build the vLooper image from that toolchain image, preserving Node 22, OpenCode
-  2.5.1, uv, Go/Rust, git and gh. Install Python 3.12 for the vLooper application
-  through uv if the 26.04 system Python is 3.14.
+  2.5.1, uv, Rust, git and gh; do not install Go and drop the `go.mod` auto-detection
+  that would invoke a missing toolchain. Install Python 3.12 for the vLooper
+  application through uv if the 26.04 system Python is 3.14.
 - Retain the pinned OpenCode version and all current security settings. GUI/X11/OpenGL
   support is not part of this change.
 
@@ -124,20 +129,16 @@ get 1800 seconds.
   remote at `https://center2.conan.io`. Add `center2.conan.io` to the Squid allowlist in
   `vpsqa`; GitHub hosts are already present.
 - Set `CONAN_HOME=/opt/conan2` and mount a vpsqa named volume at that path. The image
-  seeds it; the runtime user must own a writable cache. Do not mount the cache into the
-  read-only root layer.
-- Build one combined cache for all three profiles from pinned checkouts of `tpl`,
-  `tobus` and `smlq_sfw`: package the local recipes, install the full closure with
-  `--build=missing`, and remove source/build folders while keeping package binaries.
-  Do not merge the SQLite cache databases of the per-compiler CI images; build the
-  combined cache in one cache home. Project presets still select their own profile.
-- First-party packages in the cache are an accelerator only. The project Makefiles
-  still run `conan create` against the sibling checkouts; do not treat a seeded
-  `aw_tpl`/`aw_tobus` as the source of truth.
-- The prewarm job records the source revisions it used. If a task needs a dependency
-  version not in the cache and Conan has to rebuild from source, add only the recipe's
-  source host(s) to the allowlist after inspecting a clean build, or rebuild the seed;
-  do not open wildcard egress.
+  only provides a writable directory and generic compiler profiles; the runtime user must
+  own the cache. The first project build fills it and later tasks reuse it. Do not mount
+  the cache into the read-only root layer.
+- Do not prewarm the shared image with target repositories or their packages: vLooper
+  serves arbitrary projects, so the image stays project-agnostic. Project Makefiles still
+  run `conan create` from their own checkouts; those package binaries are ordinary cache
+  entries.
+- If a task needs a dependency that has to be built from source, add only the recipe's
+  source host(s) to the allowlist after inspecting a clean build; do not open wildcard
+  egress.
 
 ### 3. vLooper integration
 
@@ -165,16 +166,15 @@ get 1800 seconds.
   The values are a starting point for those repository defaults; they are tuneable in
   one place. `tpl`/`tobus` need a build before ctest, `smlq_sfw`'s `make test` builds
   itself, and `template_cpp`'s selftest excludes GUI by default.
-- `tobus` and `smlq_sfw` clone `../tpl` and `../tobus` via `scripts/siblings.py` when the
-  directories are absent. Workspace retention currently treats every directory under
-  `/data/workspaces` as a candidate and could delete those clones; make the retention
-  protection explicit. Decide whether each check refreshes the clones to the current
-  upstream default branch or accepts the first clone for its lifetime; do not leave this
-  implicit. No target-repository changes are planned for this.
-- Check whether the OpenCode `external_directory` deny blocks the agent's own shell and
-  build from reaching those sibling directories. If it does, add only the narrow
-  exception for the two sibling checkouts (not `/data` as a whole) or prepare them
-  before the agent starts; keep the deny-all default.
+- Sibling dependencies are per-repository configuration: a `siblings` list in
+  `repos.yaml` names checkouts vLooper refreshes before each task, and retention
+  preserves those directory names. The projects' own build scripts remain the fallback;
+  no repository names are hardcoded in vLooper code. No target-repository changes are
+  planned for this.
+- OpenCode's `external_directory` check also covers shell working directories inferred
+  from commands, so the agent's own build needs access to project-owned siblings. The
+  deploy config keeps the deny-all rule and allows the workspace root
+  `/data/workspaces` and its contents; `/data` as a whole remains denied.
 - Do not add `make lint` to the default check: the lint job is ~29 minutes in CI. The
   default check remains tests plus smoke.
 
@@ -208,7 +208,8 @@ get 1800 seconds.
 - The `tpl` and `tobus` sibling checkouts must be cloneable anonymously when the
   checks run; if they are private, a token for the check would need an explicit
   decision because it changes the secret boundary.
-- A successful image build with both compiler families and a combined Conan cache.
+- A successful image build with both compiler families and public ConanCenter
+  configuration; the persistent cache is filled by the first project build.
 
 ## Out of scope
 

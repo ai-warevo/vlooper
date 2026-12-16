@@ -6,6 +6,7 @@ import pytest
 
 from tests.fakes import FakeTools
 from tests.pipeline_support import REPO, _settings
+from vlooper.config import ReposConfig
 from vlooper.db import create_pool, get_task, insert_task
 from vlooper.github.client import Gh
 from vlooper.maintenance import Maintenance
@@ -64,6 +65,7 @@ def test_poll_merges_advances_task_state(
             maintenance = Maintenance(
                 pool=pool,
                 settings=settings,
+                repos=ReposConfig(org="ai-warevo"),
                 control=Control(),
                 gh=Gh("engineer-token", "reviewer-token"),
             )
@@ -98,6 +100,7 @@ def test_merge_poll_continues_after_one_pr_fails(
             maintenance = Maintenance(
                 pool=pool,
                 settings=settings,
+                repos=ReposConfig(org="ai-warevo"),
                 control=Control(),
                 gh=Gh("engineer-token", "reviewer-token"),
             )
@@ -131,6 +134,7 @@ def test_merged_task_is_not_polled_again(
             maintenance = Maintenance(
                 pool=pool,
                 settings=settings,
+                repos=ReposConfig(org="ai-warevo"),
                 control=Control(),
                 gh=Gh("engineer-token", "reviewer-token"),
             )

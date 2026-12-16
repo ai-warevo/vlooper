@@ -21,6 +21,7 @@ _ENV_NAMES = frozenset(
         "HOME",
         "LANG",
         "TMPDIR",
+        "CONAN_HOME",
         "NO_COLOR",
         "HTTP_PROXY",
         "HTTPS_PROXY",
@@ -96,8 +97,6 @@ def detect_check(
     package = _package_check(workspace, timeout)
     if package is not None:
         return package
-    if (workspace / "go.mod").is_file():
-        return CheckSpec("go test ./...", timeout)
     if (workspace / "Cargo.toml").is_file():
         return CheckSpec("cargo test", timeout)
     return None
