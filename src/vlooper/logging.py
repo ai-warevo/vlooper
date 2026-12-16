@@ -61,3 +61,5 @@ def configure_logging(level: str) -> None:
     root.handlers.clear()
     root.addHandler(handler)
     root.setLevel(level)
+    # Health checks poll every few seconds; successful requests are not worth a log line.
+    logging.getLogger("aiohttp.access").setLevel(logging.WARNING)
