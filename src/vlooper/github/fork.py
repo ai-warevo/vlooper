@@ -270,6 +270,8 @@ async def rebase_onto_upstream(
     files = [line for line in conflicts_result[1].splitlines() if line.strip()]
     await _run_git(["rebase", "--abort"], cwd=workspace, login=login, token=token)
     detail = redact((result[2] or result[1]).strip())
+    if not files:
+        raise GitError(detail or f"git rebase failed with status {result[0]}")
     raise RebaseConflictError(files, detail or "rebase conflict")
 
 

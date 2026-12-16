@@ -204,6 +204,37 @@ def test_rebase_conflict_reports_files(tmp_path: Path, monkeypatch: pytest.Monke
     assert excinfo.value.files == ["app.py"]
 
 
+def test_rebase_failure_without_conflicts_is_not_a_conflict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tools = FakeTools(tmp_path)
+    tools.add("git")
+    tools.install(monkeypatch)
+    tools.set_rules(
+        "git",
+        [
+            {"args": ["fetch", "upstream"], "stdout": ""},
+            {
+                "args": ["rebase", "--abort"],
+                "code": 128,
+                "stderr": "fatal: no rebase in progress",
+            },
+            {
+                "args": ["rebase"],
+                "code": 1,
+                "stderr": "error: cannot rebase: You have unstaged changes.",
+            },
+            {"args": ["diff", "--name-only"], "stdout": ""},
+        ],
+    )
+    workspace = Path(str(tmp_path)) / "ws"
+    workspace.mkdir()
+    with pytest.raises(GitError) as excinfo:
+        asyncio.run(rebase_onto_upstream(workspace, "main", login="ai-vibeqodez", token="t"))
+    assert type(excinfo.value) is GitError
+    assert "unstaged changes" in str(excinfo.value)
+
+
 def test_push_auth_failure_is_mapped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     tools = FakeTools(tmp_path)
     tools.add("git")

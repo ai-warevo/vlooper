@@ -157,7 +157,11 @@ class TaskPipeline:
         except _PipelineStopped:
             raise
         except RebaseConflictError as exc:
-            files = ", ".join(exc.files) or "unknown files"
+            files = ", ".join(exc.files)
+            log.warning(
+                "rebase conflict",
+                extra={"task_id": task.id, "files": exc.files, "error": exc},
+            )
             await stop(StopReason.REBASE_CONFLICT, f"Conflicting files: {files}")
         except PushRejectedError as exc:
             log.warning("push rejected after retry", extra={"task_id": task.id, "error": exc})
@@ -169,7 +173,7 @@ class TaskPipeline:
             await stop(StopReason.AGENT_ERROR)
         except GitError as exc:
             log.warning("git failure", extra={"task_id": task.id, "error": exc})
-            await stop(StopReason.GIT_ERROR)
+            await stop(StopReason.GIT_ERROR, str(exc))
         except GhError as exc:
             log.warning("github failure", extra={"task_id": task.id, "error": exc})
             await stop(StopReason.GITHUB_ERROR)
