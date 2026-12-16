@@ -192,7 +192,13 @@ def _settings(
 
 def _rules(*, pr_comment: bool = False) -> list[dict[str, object]]:
     rules: list[dict[str, object]] = [
-        {"args": ["repo", "view", f"{BOT}/{REPO}"], "stdout": {"name": REPO}},
+        {
+            "args": ["repo", "view", f"{BOT}/{REPO}"],
+            "stdout": {
+                "name": REPO,
+                "parent": {"name": REPO, "owner": {"login": ORG}},
+            },
+        },
         {
             "args": ["repo", "view", f"{ORG}/{REPO}"],
             "stdout": {"defaultBranchRef": {"name": "main"}},

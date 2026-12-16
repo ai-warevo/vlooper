@@ -3,7 +3,7 @@
 import asyncio
 import os
 import tempfile
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
@@ -130,13 +130,32 @@ async def _checked_git(args: Sequence[str], *, cwd: Path, login: str, token: str
 
 async def ensure_fork(gh: Gh, repo: str, *, org: str, bot_login: str) -> None:
     try:
-        await gh.run_json(
-            ["repo", "view", f"{bot_login}/{repo}", "--json", "name"],
+        existing = await gh.run_json(
+            ["repo", "view", f"{bot_login}/{repo}", "--json", "name,parent"],
             role=TokenRole.ENGINEER,
         )
-        return
     except GhNotFoundError:
         pass
+    else:
+        if not isinstance(existing, dict):
+            raise GhError("gh repo view returned an unexpected payload")
+        parent = existing.get("parent")
+        parent = parent if isinstance(parent, Mapping) else {}
+        owner = parent.get("owner")
+        owner = owner if isinstance(owner, Mapping) else {}
+        parent_name = parent.get("name")
+        owner_login = owner.get("login")
+        actual = (
+            f"{owner_login}/{parent_name}"
+            if isinstance(owner_login, str) and isinstance(parent_name, str)
+            else "no parent"
+        )
+        if actual != f"{org}/{repo}":
+            raise GhError(
+                f"existing repository {bot_login}/{repo} is not a fork of {org}/{repo} "
+                f"(parent: {actual}); delete or rename it so vLooper can fork the target"
+            )
+        return
     try:
         await gh.run_text(
             [

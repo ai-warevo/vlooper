@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from tests.fakes import FakeTools
-from vlooper.github.client import Gh
+from vlooper.github.client import Gh, GhError
 from vlooper.github.fork import (
     GitAuthError,
     GitError,
@@ -46,6 +46,65 @@ def test_ensure_fork_creates_when_missing(tmp_path: Path, monkeypatch: pytest.Mo
     )
     assert "--clone=false" in fork_call
     assert "--default-branch-only" in fork_call
+
+
+def test_ensure_fork_reuses_a_fork_of_the_target(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tools = FakeTools(tmp_path)
+    tools.add("gh")
+    tools.install(monkeypatch)
+    tools.set_rules(
+        "gh",
+        [
+            {
+                "args": ["repo", "view"],
+                "stdout": {
+                    "name": "demo",
+                    "parent": {"name": "demo", "owner": {"login": "ai-warevo"}},
+                },
+            },
+        ],
+    )
+    asyncio.run(
+        ensure_fork(
+            Gh("engineer-token", "reviewer-token"),
+            "demo",
+            org="ai-warevo",
+            bot_login="ai-vibeqodez",
+        )
+    )
+    assert all(call["argv"][:2] != ["repo", "fork"] for call in tools.calls("gh"))
+
+
+def test_ensure_fork_rejects_a_fork_of_another_repository(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tools = FakeTools(tmp_path)
+    tools.add("gh")
+    tools.install(monkeypatch)
+    tools.set_rules(
+        "gh",
+        [
+            {
+                "args": ["repo", "view"],
+                "stdout": {
+                    "name": "demo",
+                    "parent": {"name": "old-demo", "owner": {"login": "ai-warevo"}},
+                },
+            },
+        ],
+    )
+    with pytest.raises(GhError, match="parent: ai-warevo/old-demo"):
+        asyncio.run(
+            ensure_fork(
+                Gh("engineer-token", "reviewer-token"),
+                "demo",
+                org="ai-warevo",
+                bot_login="ai-vibeqodez",
+            )
+        )
+    assert all(call["argv"][:2] != ["repo", "fork"] for call in tools.calls("gh"))
 
 
 def test_clone_uses_askpass_and_tokenless_urls(
