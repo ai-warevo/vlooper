@@ -104,7 +104,7 @@ def test_owner_feedback_runs_fix_then_review(
         for line in (tmp_path / "opencode.jsonl").read_text(encoding="utf-8").splitlines()
     ]
     assert "Please rename x." in invocations[0][-1]
-    assert "review-fix v2" in invocations[0][-1]
+    assert "review-fix v3" in invocations[0][-1]
     assert "Please rename x." in invocations[1][-1]
     assert "authoritative for any question the issue left open" in invocations[1][-1]
     ready_calls = [
@@ -160,4 +160,4 @@ def test_blocked_issue_answer_resumes_with_hint(
         for line in (tmp_path / "opencode.jsonl").read_text(encoding="utf-8").splitlines()
     ]
     assert "Use the streaming parser." in invocations[0][-1]
-    assert "Prompt template: implement v4" in invocations[0][-1]
+    assert "Prompt template: implement v5" in invocations[0][-1]

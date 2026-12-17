@@ -46,7 +46,7 @@ def test_issue_becomes_a_draft_pr(
                 settings,
                 tmp_path,
                 responses=[
-                    _events("Implemented the parser fix."),
+                    _events("fix(parser): handle empty input\n\nImplemented the parser fix."),
                     review_events("approve", "The parser fix looks correct."),
                 ],
                 notify=notify,
@@ -81,11 +81,12 @@ def test_issue_becomes_a_draft_pr(
     asyncio.run(scenario())
     assert run_git(["rev-parse", "--verify", f"refs/heads/{BRANCH}"], fork)
     assert run_git(["log", "-1", "--format=%s"], settings.workspace_dir / "demo--issue1") == (
-        "vlooper: Fix the parser"
+        "fix(parser): handle empty input"
     )
     create = next(
         call["argv"] for call in tools.calls("gh") if call["argv"][:2] == ["pr", "create"]
     )
+    assert create[create.index("--title") + 1] == "fix(parser): handle empty input"
     body = create[create.index("--body") + 1]
     assert "Closes #1" in body
     assert "Implemented the parser fix." in body

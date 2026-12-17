@@ -26,7 +26,13 @@ from vlooper.github.pr import comment_issue, comment_pr, create_draft_pr
 from vlooper.github.siblings import prepare_siblings
 from vlooper.models import Task
 from vlooper.pipeline.checks import CheckResult, CheckSpec, detect_check
-from vlooper.pipeline.report import build_pr_body, sanitize_text
+from vlooper.pipeline.report import (
+    build_pr_body,
+    extract_subject,
+    fallback_subject,
+    normalize_subject,
+    sanitize_text,
+)
 from vlooper.pipeline.workspace import (
     branch_name,
     commit_all,
@@ -186,7 +192,7 @@ class Delivery:
     ) -> Task:
         workspace = prepared.workspace
         branch = task.branch or prepared.details.branch
-        await commit_all(workspace, f"vlooper: {prepared.details.title}", bot_login=self._bot)
+        await commit_all(workspace, self.subject(summary, prepared.details), bot_login=self._bot)
         await fetch_upstream(workspace, login=self._bot, token=self._token)
         base_ref = f"upstream/{prepared.details.default_branch}"
         if await commits_ahead(workspace, base_ref) == 0 and not await has_changes(workspace):
@@ -222,12 +228,14 @@ class Delivery:
             await fetch_upstream(workspace, login=self._bot, token=self._token)
         except GitError:
             log.exception("could not fetch upstream before WIP push", extra={"task_id": task.id})
-        await commit_all(workspace, f"wip: {reason}", bot_login=self._bot)
+        await commit_all(workspace, f"chore(wip): {reason}", bot_login=self._bot)
         base_ref = f"upstream/{prepared.details.default_branch}"
         if await commits_ahead(workspace, base_ref) == 0:
             if reason not in _WIP_EMPTY_REASONS:
                 return task
-            await commit_all(workspace, f"wip: {reason}", bot_login=self._bot, allow_empty=True)
+            await commit_all(
+                workspace, f"chore(wip): {reason}", bot_login=self._bot, allow_empty=True
+            )
             if await commits_ahead(workspace, base_ref) == 0:
                 return task
         await push(
@@ -268,7 +276,7 @@ class Delivery:
             base=prepared.details.default_branch,
             branch=task.branch or prepared.details.branch,
             bot_login=self._bot,
-            title=prepared.details.title,
+            title=self.subject(summary, prepared.details),
             body=body,
         )
         task = await set_task_pr(self._pool, task.id, pr.number)
@@ -293,6 +301,11 @@ class Delivery:
                 await comment_issue(self._gh, task.repo, self._settings.org, task.number, text)
         except Exception:
             log.exception("could not post progress comment", extra={"task_id": task.id})
+
+    def subject(self, summary: str, details: Details) -> str:
+        """Conventional Commits subject for commits and the PR title."""
+        raw = extract_subject(summary) or fallback_subject(details.title)
+        return normalize_subject(self.safe(raw))
 
     def safe(self, text: str) -> str:
         return sanitize_text(

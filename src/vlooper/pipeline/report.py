@@ -14,6 +14,17 @@ _INTERNAL_URL = re.compile(
 )
 _HOST_ROOT = re.compile(r"(?<![\w.-])/(?:app|opt/vpsqa)(?=/|$)(?:/[\w./-]*)?")
 
+MAX_SUBJECT = 72
+
+_CONVENTIONAL_RE = re.compile(
+    r"(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)"
+    r"(\([A-Za-z0-9._/-]+\))?!?: \S.*"
+)
+_FIX_HINT_RE = re.compile(
+    r"\b(fix\w*|bugs?|regress\w*|crash\w*|broken|fail\w*|error\w*|incorrect|wrong)\b",
+    re.IGNORECASE,
+)
+
 
 def sanitize_text(text: str, *, data_dir: Path, workspace_dir: Path) -> str:
     cleaned = redact(text.replace("\x00", ""))
@@ -22,6 +33,33 @@ def sanitize_text(text: str, *, data_dir: Path, workspace_dir: Path) -> str:
         cleaned = re.sub(pattern, "<host>", cleaned)
     cleaned = _INTERNAL_URL.sub("<internal-url>", cleaned)
     return _HOST_ROOT.sub("<host>", cleaned)
+
+
+def normalize_subject(text: str) -> str:
+    """Collapse to one conventional-commit subject line, at most MAX_SUBJECT characters."""
+    line = " ".join(text.replace("\x00", "").split()).rstrip(".")
+    if len(line) <= MAX_SUBJECT:
+        return line
+    truncated = line[:MAX_SUBJECT].rsplit(" ", 1)[0].rstrip()
+    return truncated or line[:MAX_SUBJECT].rstrip()
+
+
+def extract_subject(summary: str) -> str | None:
+    """Return the summary's first line when it is a Conventional Commits subject."""
+    for line in summary.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if _CONVENTIONAL_RE.fullmatch(stripped):
+            return normalize_subject(stripped)
+        return None
+    return None
+
+
+def fallback_subject(title: str) -> str:
+    """Build a subject from the issue title when the implementer gave none."""
+    kind = "fix" if _FIX_HINT_RE.search(title) else "feat"
+    return normalize_subject(f"{kind}: {title}")
 
 
 def describe_checks(result: CheckResult | None) -> str:

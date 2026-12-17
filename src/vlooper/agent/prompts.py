@@ -4,12 +4,12 @@ import hashlib
 import re
 from collections.abc import Sequence
 
-IMPLEMENT_VERSION = "4"
-FIX_VERSION = "3"
+IMPLEMENT_VERSION = "5"
+FIX_VERSION = "4"
 BLOCKED_MARKER = "VLOOPER_BLOCKED:"
 REVIEW_VERSION = "2"
 REVIEW_RETRY_VERSION = "1"
-REVIEW_FIX_VERSION = "2"
+REVIEW_FIX_VERSION = "3"
 
 
 def prompt_hash(prompt: str) -> str:
@@ -47,6 +47,9 @@ def _rules() -> str:
         "explicitly asks and the change is the minimum needed.\n"
         "* Do not call network hosts outside GitHub, DeepSeek and package registries.\n"
         "* Do not commit, push, or open pull requests; the orchestrator does that.\n"
+        "* Make the first line of your final summary a Conventional Commits subject "
+        "(`type(scope): description`, e.g. `fix(parser): reject empty input`); "
+        "the orchestrator uses it as the commit message and the pull-request title.\n"
         "* Finish with a short summary of files changed, checks run, and any assumptions."
     )
 

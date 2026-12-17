@@ -62,7 +62,7 @@ def test_guard_trip_pushes_wip_and_opens_draft_pr(
     assert len(_comment_bodies(tools, ["pr", "comment"])) == 1
     assert (
         run_git(["log", "-1", "--format=%s"], settings.workspace_dir / "demo--issue1")
-        == "wip: steps"
+        == "chore(wip): steps"
     )
 
 
@@ -152,7 +152,7 @@ def test_crash_recovery_stops_task_and_pushes_wip(
 
     asyncio.run(scenario())
     assert run_git(["rev-parse", "--verify", f"refs/heads/{BRANCH}"], fork)
-    assert run_git(["log", "-1", "--format=%s"], workspace) == "wip: crash"
+    assert run_git(["log", "-1", "--format=%s"], workspace) == "chore(wip): crash"
 
 
 ERROR_402: dict[str, object] = {
