@@ -263,3 +263,102 @@ def test_logs_command_sends_the_transcript_tail(tmp_path: Path, clean_db: str) -
     assert "Task #1" in text
     assert '"two"' in text
     assert '"one"' not in text
+
+
+def _pr_view(
+    *, state: str = "OPEN", draft: bool = False, decision: str = "APPROVED"
+) -> dict[str, Any]:
+    return {
+        "number": 9,
+        "title": "Fix parser",
+        "body": "It fixes the parser bug.",
+        "state": state,
+        "isDraft": draft,
+        "reviewDecision": decision,
+        "statusCheckRollup": [{"conclusion": "SUCCESS"}, {"conclusion": "FAILURE"}],
+        "headRefName": "vlooper/1-fix",
+        "baseRefName": "main",
+        "url": "https://github.com/ai-warevo/demo/pull/9",
+    }
+
+
+def _gh_rules(**view_kwargs: Any) -> list[dict[str, Any]]:
+    return [
+        {"args": ["pr", "view"], "stdout": _pr_view(**view_kwargs)},
+        {"args": ["pr", "review"], "stdout": ""},
+        {"args": ["pr", "ready"], "stdout": ""},
+        {"args": ["pr", "merge"], "stdout": ""},
+    ]
+
+
+def test_pr_card_review_and_merge_from_telegram(
+    clean_db: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tools = FakeTools(tmp_path)
+    tools.add("gh")
+    tools.install(monkeypatch)
+    tools.set_rules("gh", _gh_rules(draft=True, decision=""))
+
+    async def scenario() -> None:
+        pool = await create_pool(clean_db)
+        try:
+            task = await insert_task(
+                pool, repo="demo", kind="issue", number=1, state=State.READY, pr_number=9
+            )
+            assert task is not None
+            settings = _settings(clean_db, tmp_path)
+            gh = Gh("engineer-test-token", "reviewer-test-token")
+            commands = _commands(pool, settings, gh, Control())
+
+            card = await commands.handle_message(1, f"/pr {task.id}")
+            assert "Fix parser" in card[0].text
+            assert "It fixes the parser bug." in card[0].text
+            assert "review: none" in card[0].text
+            assert "CI 1✓ 1✗" in card[0].text
+            assert card[0].keyboard is not None
+            buttons = [b.text for row in card[0].keyboard.inline_keyboard for b in row]
+            assert buttons == ["Approve", "Request changes", "Merge", "Refresh"]
+
+            confirm = await commands.handle_callback(1, f"pr:{task.id}:approve")
+            assert "Approve PR #9" in confirm[0].text
+            approved = await commands.handle_callback(1, f"pr:{task.id}:approve!")
+            assert "Approved PR #9" in approved[0].text
+            review = next(c for c in tools.calls("gh") if c["argv"][:2] == ["pr", "review"])
+            assert review["token"] == "reviewer-test-token"
+            assert "--approve" in review["argv"]
+            ready = next(c for c in tools.calls("gh") if c["argv"][:2] == ["pr", "ready"])
+            assert ready["token"] == "reviewer-test-token"
+
+            asked = await commands.handle_callback(1, f"pr:{task.id}:changes")
+            assert "Send the change-request comment" in asked[0].text
+            commented = await commands.handle_message(1, "Please fix the parser edge case.")
+            changes = next(
+                c
+                for c in tools.calls("gh")
+                if c["argv"][:2] == ["pr", "review"] and "--request-changes" in c["argv"]
+            )
+            body = changes["argv"][changes["argv"].index("--body") + 1]
+            assert body == "Please fix the parser edge case."
+            assert "Changes requested on PR #9" in commented[0].text
+
+            refused = await commands.handle_callback(1, f"pr:{task.id}:merge!")
+            assert "Merge needs an approved, non-draft PR" in refused[0].text
+
+            tools.set_rules("gh", _gh_rules())
+            listing = await commands.handle_message(1, "/prs")
+            assert "#1 demo PR#9" in listing[0].text
+            assert "review: APPROVED" in listing[0].text
+
+            confirm_merge = await commands.handle_callback(1, f"pr:{task.id}:merge")
+            assert "Merge PR #9 into main" in confirm_merge[0].text
+            merged = await commands.handle_callback(1, f"pr:{task.id}:merge!")
+            assert "Merged PR #9" in merged[0].text
+            merge_call = next(c for c in tools.calls("gh") if c["argv"][:2] == ["pr", "merge"])
+            assert merge_call["token"] == "reviewer-test-token"
+            assert "--merge" in merge_call["argv"]
+            row = await pool.fetchrow("SELECT state FROM tasks WHERE id = $1", task.id)
+            assert row is not None and row["state"] == "DONE"
+        finally:
+            await pool.close()
+
+    asyncio.run(scenario())

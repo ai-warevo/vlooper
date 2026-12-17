@@ -1,6 +1,7 @@
 """Text views for Telegram: task status, queue, cost, logs and the digest."""
 
 import shutil
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -8,6 +9,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import asyncpg
+from aiogram.types import InlineKeyboardMarkup
 
 from vlooper.agent.transcript import last_activity, tail_lines
 from vlooper.config import Settings
@@ -17,6 +19,12 @@ from vlooper.state import ACTIVE_STATES
 from vlooper.telegram.control import Control
 
 _QUEUE_STATES = (State.NEW, *ACTIVE_STATES)
+
+
+@dataclass(frozen=True, slots=True)
+class Reply:
+    text: str
+    keyboard: InlineKeyboardMarkup | None = None
 
 
 def _elapsed(delta: timedelta) -> str:

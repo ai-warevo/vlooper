@@ -1,7 +1,6 @@
 """Telegram command handlers and the /new issue flow."""
 
 import re
-from dataclasses import dataclass
 
 import asyncpg
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
@@ -13,12 +12,16 @@ from vlooper.github.scanner import Scanner
 from vlooper.logging import redact
 from vlooper.models import State, Task
 from vlooper.state import InvalidTransition, requeue
+from vlooper.telegram import pr as pr_actions
 from vlooper.telegram import views
 from vlooper.telegram.control import Control
+from vlooper.telegram.views import Reply
 
 _HELP = """Commands:
 /new — choose a repository and create an issue
 /status [id] — current state and summary
+/pr [id] — PR card: title, description, status and actions
+/prs — tracked pull requests and their status
 /queue — queued and running tasks
 /stop [id] — stop the current task
 /retry [id] [hint] — requeue a stopped or failed task
@@ -29,12 +32,6 @@ _HELP = """Commands:
 /resume — resume intake
 /digest — send the digest now
 /help — this list"""
-
-
-@dataclass(frozen=True, slots=True)
-class Reply:
-    text: str
-    keyboard: InlineKeyboardMarkup | None = None
 
 
 def _chunks(text: str, limit: int = 3900) -> list[str]:
@@ -65,6 +62,7 @@ class Commands:
         self._scanner = scanner
         self._control = control
         self._pending: dict[int, str] = {}
+        self._review_pending: dict[int, int] = {}
 
     async def handle_message(self, user_id: int, text: str) -> list[Reply]:
         clean = text.strip()
@@ -75,15 +73,21 @@ class Commands:
             command = token[1:].split("@", 1)[0].lower()
             return await self._dispatch(command, args.strip())
         repo = self._pending.pop(user_id, None)
-        if repo is None:
-            return [Reply("Use /new to start a task, or /help.")]
-        return [await self._create_issue(repo, clean)]
+        if repo is not None:
+            return [await self._create_issue(repo, clean)]
+        review_task = self._review_pending.pop(user_id, None)
+        if review_task is not None:
+            return await self._submit_review_comment(user_id, review_task, clean)
+        return [Reply("Use /new to start a task, or /help.")]
 
     async def handle_callback(self, user_id: int, data: str) -> list[Reply]:
         if data.startswith("stop:"):
             return await self.handle_message(user_id, "/stop " + data[5:])
         if data.startswith("retry:"):
             return await self.handle_message(user_id, "/retry " + data[6:])
+        parsed = pr_actions.parse_callback(data)
+        if parsed is not None:
+            return await self._handle_pr_callback(user_id, parsed)
         if not data.startswith("new:"):
             return []
         repo = data[4:]
@@ -94,13 +98,39 @@ class Commands:
         if repo not in available:
             return [Reply("That repository is not available.")]
         self._pending[user_id] = repo
+        self._review_pending.pop(user_id, None)
         return [Reply(f"Send the task text for {self._settings.org}/{repo}.")]
+
+    async def _handle_pr_callback(self, user_id: int, parsed: pr_actions.PrAction) -> list[Reply]:
+        if parsed.action == "changes":
+            task = await self._target(parsed.task_id)
+            if task is None or task.pr_number is None:
+                return [Reply("That task has no pull request.")]
+            self._review_pending[user_id] = task.id
+            self._pending.pop(user_id, None)
+            return [Reply(f"Send the change-request comment for PR of task #{task.id}.")]
+        if parsed.action == "cancel":
+            self._review_pending.pop(user_id, None)
+            return [Reply("Cancelled.")]
+        return await pr_actions.handle_pr_callback(self._pool, self._gh, self._settings, parsed)
+
+    async def _submit_review_comment(self, user_id: int, task_id: int, comment: str) -> list[Reply]:
+        task = await get_task(self._pool, task_id)
+        if task is None:
+            return [Reply("No task found.")]
+        return await pr_actions.request_changes_reply(
+            self._pool, self._gh, self._settings, task, comment
+        )
 
     async def _dispatch(self, command: str, args: str) -> list[Reply]:
         if command == "new":
             return await self._new()
         if command == "status":
             return await self._status(args)
+        if command == "pr":
+            return await self._pr_card(args)
+        if command == "prs":
+            return [Reply(await pr_actions.pr_list_text(self._pool, self._gh, self._settings))]
         if command == "queue":
             return [Reply(await views.queue_text(self._pool, self._control))]
         if command == "stop":
@@ -185,6 +215,18 @@ class Commands:
         if task is None:
             return [Reply("No task found.")]
         return [Reply(await views.status_text(self._pool, task, self._settings))]
+
+    async def _pr_card(self, args: str) -> list[Reply]:
+        task_id, _ = self._split_id(args)
+        task_id = task_id if task_id is not None else await views.latest_task_id(self._pool)
+        if task_id is None:
+            return [Reply("No task found.")]
+        task = await get_task(self._pool, task_id)
+        if task is None:
+            return [Reply("No task found.")]
+        if task.pr_number is None:
+            return [Reply(f"Task #{task.id} has no pull request yet.")]
+        return [await pr_actions.pr_card_reply(self._pool, self._gh, self._settings, task)]
 
     def _stop(self, args: str) -> list[Reply]:
         task_id, _ = self._split_id(args)

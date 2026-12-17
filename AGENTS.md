@@ -77,7 +77,8 @@ itself follows §1.
 * The implementer (`ai-vibeqodez`) has no write access to `ai-warevo`. Work happens on a
   branch in the fork and reaches upstream only as a PR from the fork.
 * PRs are drafts until the reviewer approves the current head commit. A new push resets
-  approval. The bot never calls a merge endpoint.
+  approval. The pipeline never calls a merge endpoint; a merge happens only at the
+  owner's explicit Telegram command (the `/pr` card), never on the bot's own judgement.
 * Never push to `ai-warevo` branches. Force-push only to `vlooper/*` branches created by
   the task. Never resolve a rebase conflict by guessing: stop, comment, notify.
 * `vpsqa` and `ai-warevo/.github` are excluded in `repos.yaml` and must never receive tasks.

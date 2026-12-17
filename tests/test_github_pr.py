@@ -15,7 +15,7 @@ from vlooper.github.pr import (
     pr_status,
     preflight_ci,
 )
-from vlooper.github.review import post_review
+from vlooper.github.review import fetch_pr_view, merge_pr, post_review
 
 
 def test_review_posts_with_reviewer_token(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -28,6 +28,68 @@ def test_review_posts_with_reviewer_token(tmp_path: Path, monkeypatch: pytest.Mo
     call = tools.calls("gh")[0]
     assert call["token"] == "reviewer-token"
     assert "--request-changes" in call["argv"]
+    assert "ai-warevo/demo" in call["argv"]
+
+
+def test_fetch_pr_view_parses_fields_and_check_counts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tools = FakeTools(tmp_path)
+    tools.add("gh")
+    tools.install(monkeypatch)
+    tools.set_rules(
+        "gh",
+        [
+            {
+                "args": ["pr", "view"],
+                "stdout": {
+                    "number": 7,
+                    "title": "fix parser",
+                    "body": "It fixes the parser bug.",
+                    "state": "OPEN",
+                    "isDraft": True,
+                    "reviewDecision": "APPROVED",
+                    "statusCheckRollup": [
+                        {"conclusion": "SUCCESS"},
+                        {"state": "SUCCESS"},
+                        {"conclusion": "FAILURE"},
+                        {"state": "PENDING"},
+                        {},
+                    ],
+                    "headRefName": "vlooper/1-fix",
+                    "baseRefName": "main",
+                    "url": "https://github.com/ai-warevo/demo/pull/7",
+                },
+            }
+        ],
+    )
+    gh = Gh("engineer-token", "reviewer-token")
+    view = asyncio.run(fetch_pr_view(gh, "demo", "ai-warevo", 7))
+    assert view.number == 7
+    assert view.title == "fix parser"
+    assert view.body == "It fixes the parser bug."
+    assert view.state == "OPEN" and view.is_draft
+    assert view.review_decision == "APPROVED"
+    assert (view.checks_pass, view.checks_fail, view.checks_pending) == (2, 1, 2)
+    assert view.head_ref == "vlooper/1-fix" and view.base_ref == "main"
+    assert view.url == "https://github.com/ai-warevo/demo/pull/7"
+    call = tools.calls("gh")[0]
+    assert call["token"] == "reviewer-token"
+    assert call["argv"][:2] == ["pr", "view"]
+
+
+def test_merge_pr_uses_reviewer_token_and_method(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tools = FakeTools(tmp_path)
+    tools.add("gh")
+    tools.install(monkeypatch)
+    tools.set_rules("gh", [{"args": ["pr", "merge"], "stdout": ""}])
+    gh = Gh("engineer-token", "reviewer-token")
+    asyncio.run(merge_pr(gh, "demo", "ai-warevo", 7, method="squash"))
+    call = tools.calls("gh")[0]
+    assert call["token"] == "reviewer-token"
+    assert "--squash" in call["argv"]
     assert "ai-warevo/demo" in call["argv"]
 
 

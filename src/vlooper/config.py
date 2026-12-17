@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     max_fix_rounds: int = Field(default=3, ge=0)
     max_review_rounds: int = Field(default=3, ge=0)
     check_timeout: int = Field(default=900, ge=1)
+    merge_method: Literal["merge", "squash", "rebase"] = "merge"
     poll_interval: int = Field(default=60, ge=1)
     tz: str = "Asia/Krasnoyarsk"
     digest_times: str = "09:00,21:00"

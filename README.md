@@ -49,7 +49,14 @@ The Telegram control surface uses aiogram long polling with a deny-all middlewar
 owner's private chat, the `/new` repository picker with issue creation and task queueing,
 one throttled status card per task with stop/retry/open-PR buttons, `/logs` tails,
 `/cost`, `/queue`, `/pause` and `/resume`, `/hint`, `/retry`, `/digest` and the rest of the
-command set. Digests are scheduled at `DIGEST_TIMES` in the configured `TZ`,
+command set. PR review also happens from Telegram: `/prs` lists tracked pull requests with
+their live state and `/pr [id]` shows a PR card (title, description, review decision and
+check counts) with Approve, Request changes and Merge buttons. All PR actions run with the
+reviewer token; merge requires an approved, non-draft PR, uses `MERGE_METHOD`
+(default `merge`) and needs that token to have write access to the repository — otherwise
+the bot answers with a hint to update `GH_TOKEN_REVIEWER` in the vault. A Telegram
+request-changes review becomes a T2 fix round for tasks waiting for merge. Digests are
+scheduled at `DIGEST_TIMES` in the configured `TZ`,
 stopped/failed/crash alerts are sent, and owner hints are stored in `kv` and injected into
 the next implement/fix prompt. The auth/billing/disk alert triggers are part of hardening.
 The worker also consumes T2 owner feedback on waiting PRs (marks the PR draft, runs a fix
