@@ -134,7 +134,8 @@ def test_managed_cpp_repos_have_explicit_checks() -> None:
     path = Path(__file__).resolve().parents[1] / "repos.yaml"
     repos = load_repos(path, expected_org="ai-warevo")
     assert repos.overrides["smlq_sfw"].test_command == (
-        "make test PRESET=clang-22-libcxx-debug && make smoke PRESET=clang-22-libcxx-debug"
+        "make ext-deps PRESET=clang-22-libcxx-debug && make test PRESET=clang-22-libcxx-debug "
+        "&& make smoke PRESET=clang-22-libcxx-debug"
     )
     assert repos.overrides["smlq_sfw"].check_timeout == 3600
     assert repos.overrides["tpl"].test_command == (

@@ -4,7 +4,7 @@ org: ai-warevo
 exclude: [vpsqa, .github]
 overrides:
   smlq_sfw:
-    test_command: make test PRESET=clang-22-libcxx-debug && make smoke PRESET=clang-22-libcxx-debug
+    test_command: make ext-deps PRESET=clang-22-libcxx-debug && make test PRESET=clang-22-libcxx-debug && make smoke PRESET=clang-22-libcxx-debug
     check_timeout: 3600
     siblings: [tpl, tobus]
   tpl:

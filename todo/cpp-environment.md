@@ -138,7 +138,9 @@ get 1800 seconds.
   entries.
 - If a task needs a dependency that has to be built from source, add only the recipe's
   source host(s) to the allowlist after inspecting a clean build; do not open wildcard
-  egress.
+  egress. The first `smlq_sfw` closure needs GitHub release assets and raw files,
+  `sqlite.org`, `downloads.xiph.org`/`ftp.osuosl.org`, `distfiles.ariadne.space`,
+  `ftp.gnu.org` and `curl.se`; all are named explicitly in Squid's `allowed_domains`.
 
 ### 3. vLooper integration
 
@@ -150,7 +152,7 @@ get 1800 seconds.
   ```yaml
   overrides:
     smlq_sfw:
-      test_command: make test PRESET=clang-22-libcxx-debug && make smoke PRESET=clang-22-libcxx-debug
+      test_command: make ext-deps PRESET=clang-22-libcxx-debug && make test PRESET=clang-22-libcxx-debug && make smoke PRESET=clang-22-libcxx-debug
       check_timeout: 3600
     tpl:
       test_command: make build PRESET=gcc-15-debug && make test PRESET=gcc-15-debug
@@ -165,7 +167,8 @@ get 1800 seconds.
 
   The values are a starting point for those repository defaults; they are tuneable in
   one place. `tpl`/`tobus` need a build before ctest, `smlq_sfw`'s `make test` builds
-  itself, and `template_cpp`'s selftest excludes GUI by default.
+  itself but does not package its local `tdlib` recipe, so its check runs `make ext-deps`
+  first, and `template_cpp`'s selftest excludes GUI by default.
 - Sibling dependencies are per-repository configuration: a `siblings` list in
   `repos.yaml` names checkouts vLooper refreshes before each task, and retention
   preserves those directory names. The projects' own build scripts remain the fallback;
