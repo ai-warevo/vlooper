@@ -1,6 +1,6 @@
 # C++23 environment for `smlq_sfw`, `tpl`, `tobus` and `template_cpp`
 
-**Status: implemented 2026-12-16; owner push/deploy and production verification pending.** Owner decisions, 2026-12-16: public ConanCenter is the registry;
+**Status: implemented 2026-12-16; ccache added 2026-12-17; owner push/deploy and production verification pending.** Owner decisions, 2026-12-16: public ConanCenter is the registry;
 reserve worst-case resources for vLooper up front instead of tuning in several rounds.
 The final design is project-agnostic: target repositories are not prewarmed into the
 shared image; vLooper's persistent Conan cache is filled by the first project build.
@@ -38,6 +38,8 @@ repositories without root, Docker-in-Docker or direct egress. The image contains
 - CMake 4.5, Ninja, Make, pkg-config, gperf, ccache, gcovr, gdb, libssl-dev, zlib1g-dev;
 - `clang-format-22`, `clang-tidy-22`, `lld-22`, LLVM tools and `libclang-rt-22-dev`;
 - Conan 2 with a writable, persistent cache on public ConanCenter, filled by project builds;
+- ccache on a persistent `/opt/ccache` cache, enabled through CMake launchers; per-task
+  `CCACHE_BASEDIR` lets objects be reused across the unique task workspace paths;
 - the existing Node 22/OpenCode 2.5.1, Python/uv, Rust, git and gh. Go is not
   installed: the owner does not use it, and no managed target needs it.
 
@@ -102,7 +104,10 @@ get 1800 seconds.
    egress only), each of the four repositories passes its check with a warm Conan cache.
    The C++ toolchain matrix is exercised on at least one library with GCC 15 and both
    Clang 22 standard-library variants.
-7. The plan's docs/changelog and the next-command handoff are updated. The owner pushes
+7. ccache is enabled through the CMake launchers and persistent `/opt/ccache` volume,
+   with `CCACHE_BASEDIR` set per task; a second fresh workspace shows cache hits, and
+   environment tests prove only the non-secret cache variables reach OpenCode and checks.
+8. The plan's docs/changelog and the next-command handoff are updated. The owner pushes
    the commits and performs the live deployment; the agent does not deploy or use the
    vault.
 
@@ -192,16 +197,38 @@ get 1800 seconds.
 - Do not change the other services' limits, the host swap, or the vLooper application
   concurrency limits as part of this task.
 
+### 5. ccache
+
+- The combined image already installs ccache; vLooper enables it with image environment
+  `CCACHE_DIR=/opt/ccache`, `CMAKE_C_COMPILER_LAUNCHER=ccache` and
+  `CMAKE_CXX_COMPILER_LAUNCHER=ccache`. CMake 4.5 initializes its compiler-launcher
+  variables from these environment variables when a project does not set them.
+- `/etc/ccache.conf` caps the cache at 20 GiB, enables compression and sets
+  `hash_dir=false`. Each task is given `CCACHE_BASEDIR` equal to its workspace, so
+  absolute source paths under that workspace are relativized before hashing; without this
+  a fresh `--issueN` workspace would miss objects built in `--issueN-1`. The known
+  trade-off is that a cached object's debug info can name the workspace that filled the
+  cache; checks do not depend on debug paths.
+- `vlooper_ccache` is mounted at `/opt/ccache` in both the production and local Compose
+  stacks. The image creates the directory owned by uid 10001; the cache survives restarts
+  and image updates and is not reset with the image.
+- The check runner and the OpenCode runner set `CCACHE_BASEDIR` for their child process
+  and pass through only the non-secret cache/launcher variables from their source
+  environment. No target repository needs to change.
+- The release smoke mounts a temporary ccache volume, checks the environment and the
+  effective ccache configuration, and verifies the cache survives a container restart.
+
 ## Files
 
-- `vlooper`: `deploy/Dockerfile`, `deploy/compose.yml`, `repos.yaml`,
-  `src/vlooper/agent/provider.py`, `src/vlooper/pipeline/checks.py`,
+- `vlooper`: `deploy/Dockerfile`, `deploy/compose.yml`, `deploy/ccache.conf`,
+  `.env.example`, `repos.yaml`, `src/vlooper/agent/provider.py`,
+  `src/vlooper/agent/opencode.py`, `src/vlooper/pipeline/checks.py`,
   `src/vlooper/pipeline/workspace.py`, the environment/check tests, AGENTS/README,
   and the release workflow.
 - `template_cpp`: the shared Dockerfile and its image-build workflow for the combined
   toolchain variant.
-- `vpsqa`: `compose.yml`, the Squid allowlist under `ansible/`, `SPEC.md`, and the
-  resource notes/runbook.
+- `vpsqa`: `compose.yml`, the vLooper env template, the Squid allowlist under
+  `ansible/`, `SPEC.md`, and the resource notes/runbook.
 - No source changes in `smlq_sfw`, `tpl` or `tobus`.
 
 ## Dependencies

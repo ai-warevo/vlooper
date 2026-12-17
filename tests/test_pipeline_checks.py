@@ -60,6 +60,10 @@ def test_check_env_drops_credentials() -> None:
             "PATH": "/bin",
             "HOME": "/home/test",
             "CONAN_HOME": "/opt/conan2",
+            "CCACHE_DIR": "/opt/ccache",
+            "CMAKE_C_COMPILER_LAUNCHER": "ccache",
+            "CMAKE_CXX_COMPILER_LAUNCHER": "ccache",
+            "CCACHE_BASEDIR": "/wrong",
             "HTTP_PROXY": "http://proxy:8080",
             "GH_TOKEN": "ghp_secret",
             "GH_TOKEN_ENGINEER": "ghp_secret",
@@ -72,8 +76,27 @@ def test_check_env_drops_credentials() -> None:
         "PATH": "/bin",
         "HOME": "/home/test",
         "CONAN_HOME": "/opt/conan2",
+        "CCACHE_DIR": "/opt/ccache",
+        "CMAKE_C_COMPILER_LAUNCHER": "ccache",
+        "CMAKE_CXX_COMPILER_LAUNCHER": "ccache",
         "HTTP_PROXY": "http://proxy:8080",
     }
+
+
+def test_run_check_sets_ccache_base_dir_to_workspace(tmp_path: Path) -> None:
+    result = asyncio.run(
+        run_check(
+            CheckSpec('printf "%s" "$CCACHE_BASEDIR"', 5),
+            tmp_path,
+            env={
+                "PATH": os.environ["PATH"],
+                "HOME": str(tmp_path),
+                "CCACHE_BASEDIR": "/wrong",
+            },
+        )
+    )
+    assert result.passed
+    assert result.output_tail == str(tmp_path)
 
 
 def test_run_check_pass_fail_tail_and_timeout(tmp_path: Path) -> None:

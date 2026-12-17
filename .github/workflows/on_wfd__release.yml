@@ -97,9 +97,11 @@ jobs:
       - name: Smoke test the image the way deployment runs it
         run: |
           docker volume create vlooper-smoke-conan >/dev/null
-          trap 'docker volume rm vlooper-smoke-conan >/dev/null' EXIT
+          docker volume create vlooper-smoke-ccache >/dev/null
+          trap 'docker volume rm vlooper-smoke-conan vlooper-smoke-ccache >/dev/null' EXIT
           docker run --rm --read-only --tmpfs /tmp:exec --tmpfs /data:uid=10001,gid=10001 \
             --user 10001:10001 --volume vlooper-smoke-conan:/opt/conan2 \
+            --volume vlooper-smoke-ccache:/opt/ccache \
             --entrypoint sh "$IMAGE:$VERSION" -c '
               set -eu
               opencode --version
@@ -107,19 +109,29 @@ jobs:
               test -r /etc/opencode/opencode.json
               test -w /opt/conan2
               touch /opt/conan2/.smoke-write
+              test -w /opt/ccache
+              touch /opt/ccache/.smoke-write
+              test "$CCACHE_DIR" = /opt/ccache
+              test "$CMAKE_C_COMPILER_LAUNCHER" = ccache
+              test "$CMAKE_CXX_COMPILER_LAUNCHER" = ccache
+              test "$(ccache --get-config cache_dir)" = /opt/ccache
+              test "$(ccache --get-config hash_dir)" = false
+              test "$(ccache --get-config max_size)" = "20.0 GiB"
               ! command -v go
               g++-15 --version | head -1
               clang++-22 --version | head -1
               cmake --version | head -1
               ninja --version
+              ccache --version | head -1
               conan --version
               conan remote list | grep -q "conancenter: https://center2.conan.io"
             '
-          # The dependency cache lives on the volume, not in the image, and must survive
+          # Both dependency/build caches live on volumes, not in the image, and must survive
           # a container restart.
           docker run --rm --read-only --tmpfs /tmp:exec --tmpfs /data:uid=10001,gid=10001 \
             --user 10001:10001 --volume vlooper-smoke-conan:/opt/conan2 \
-            --entrypoint sh "$IMAGE:$VERSION" -c 'test -f /opt/conan2/.smoke-write'
+            --volume vlooper-smoke-ccache:/opt/ccache \
+            --entrypoint sh "$IMAGE:$VERSION" -c 'test -f /opt/conan2/.smoke-write; test -f /opt/ccache/.smoke-write'
 
       - name: Push
         run: echo "${{ steps.meta.outputs.tags }}" | xargs -n1 docker push

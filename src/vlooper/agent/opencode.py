@@ -150,6 +150,7 @@ class OpenCodeRunner:
         transcript_path = self._data_dir / "logs" / str(task_id) / f"{run_id}.ndjson.zst"
         source = self._env if self._env is not None else os.environ
         env = opencode_env(source, self._provider_env)
+        env["CCACHE_BASEDIR"] = str(cwd)
         argv = build_argv(
             binary=self._binary,
             title=title,

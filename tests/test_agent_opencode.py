@@ -53,6 +53,10 @@ def test_opencode_env_keeps_only_contract_and_opencode_values() -> None:
         "HOME": "/data",
         "LANG": "C.UTF-8",
         "CONAN_HOME": "/opt/conan2",
+        "CCACHE_DIR": "/opt/ccache",
+        "CMAKE_C_COMPILER_LAUNCHER": "ccache",
+        "CMAKE_CXX_COMPILER_LAUNCHER": "ccache",
+        "CCACHE_BASEDIR": "/wrong",
         "DEEPSEEK_API_KEY": "old-key",
         "OPENCODE_X": "yes",
         "OPENCODE_CONFIG_CONTENT": "source-config",
@@ -79,6 +83,9 @@ def test_opencode_env_keeps_only_contract_and_opencode_values() -> None:
         "HOME": "/data",
         "LANG": "C.UTF-8",
         "CONAN_HOME": "/opt/conan2",
+        "CCACHE_DIR": "/opt/ccache",
+        "CMAKE_C_COMPILER_LAUNCHER": "ccache",
+        "CMAKE_CXX_COMPILER_LAUNCHER": "ccache",
         "DEEPSEEK_API_KEY": "new-key",
         "TOKENPLAN_API_KEY": "tokenplan-key",
         "ZAI_API_KEY": "zai-key",
@@ -118,6 +125,10 @@ def test_run_completes_with_usage_transcript_and_filtered_env(tmp_path: Path) ->
             "HOME": str(tmp_path),
             "LANG": "C.UTF-8",
             "CONAN_HOME": "/opt/conan2",
+            "CCACHE_DIR": "/opt/ccache",
+            "CMAKE_C_COMPILER_LAUNCHER": "ccache",
+            "CMAKE_CXX_COMPILER_LAUNCHER": "ccache",
+            "CCACHE_BASEDIR": "/wrong",
             "DEEPSEEK_API_KEY": "old-key",
             "OPENCODE_CUSTOM": "yes",
             "HTTP_PROXY": "http://proxy:8080",
@@ -171,6 +182,10 @@ def test_run_completes_with_usage_transcript_and_filtered_env(tmp_path: Path) ->
         assert child["env"]["HOME"] == str(tmp_path)
         assert child["env"]["LANG"] == "C.UTF-8"
         assert child["env"]["CONAN_HOME"] == "/opt/conan2"
+        assert child["env"]["CCACHE_DIR"] == "/opt/ccache"
+        assert child["env"]["CMAKE_C_COMPILER_LAUNCHER"] == "ccache"
+        assert child["env"]["CMAKE_CXX_COMPILER_LAUNCHER"] == "ccache"
+        assert child["env"]["CCACHE_BASEDIR"] == str(tmp_path)
         for secret_name in (
             "GH_TOKEN_ENGINEER",
             "GH_TOKEN_REVIEWER",

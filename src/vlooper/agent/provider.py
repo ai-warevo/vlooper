@@ -4,7 +4,17 @@ from collections.abc import Mapping
 
 from vlooper.model_providers import MODEL_ENV_NAMES, is_api_key_env
 
-_ENV_NAMES = frozenset({"PATH", "HOME", "LANG", "CONAN_HOME"})
+_ENV_NAMES = frozenset(
+    {
+        "PATH",
+        "HOME",
+        "LANG",
+        "CONAN_HOME",
+        "CCACHE_DIR",
+        "CMAKE_C_COMPILER_LAUNCHER",
+        "CMAKE_CXX_COMPILER_LAUNCHER",
+    }
+)
 _NETWORK_NAMES = frozenset(
     {"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "SSL_CERT_FILE", "SSL_CERT_DIR"}
 )

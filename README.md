@@ -96,7 +96,9 @@ limits.
 The release image carries the combined C++23 toolchain (GCC 15, Clang 22 with libstdc++
 and libc++, CMake 4.5, Ninja and Conan 2). Its public-ConanCenter cache lives at
 `CONAN_HOME=/opt/conan2` on a persistent named volume: the first project build populates
-it and later tasks reuse it, including across image updates. Go is not installed. The C++
+it and later tasks reuse it, including across image updates. Compiler outputs are cached
+by ccache in `/opt/ccache`; each task sets `CCACHE_BASEDIR` to its workspace so objects are
+reused across the otherwise different task paths. Go is not installed. The C++
 repositories use explicit `repos.yaml` checks; a repository's optional `siblings` list in
 that file names dependency checkouts vLooper refreshes before each task, and the checks
 run with the project's own presets. See [todo/cpp-environment.md](todo/cpp-environment.md).

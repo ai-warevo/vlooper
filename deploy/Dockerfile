@@ -2,7 +2,8 @@ FROM node:22-bookworm-slim AS node
 
 # The combined C++23 toolchain used by the target repositories: GCC 15, Clang 22
 # (libstdc++ and libc++), CMake, Ninja, Conan and the test/lint runtimes. The final OS is
-# Ubuntu 26.04. CONAN_HOME=/opt/conan2 is backed by a persistent runtime volume.
+# Ubuntu 26.04. CONAN_HOME=/opt/conan2 and CCACHE_DIR=/opt/ccache are backed by
+# persistent runtime volumes.
 FROM ghcr.io/ai-warevo/ci-cpp23:gcc-15-clang-22
 
 ARG PYTHON_VERSION=3.12
@@ -46,8 +47,13 @@ RUN UV_CACHE_DIR=/tmp/uv-cache uv python install "${PYTHON_VERSION}" \
  && chmod -R a+rX /app /opt/uv
 
 COPY --chmod=0444 deploy/opencode.json /etc/opencode/opencode.json
+COPY --chmod=0444 deploy/ccache.conf /etc/ccache.conf
+RUN mkdir -p /opt/ccache && chown vlooper:vlooper /opt/ccache
 
 USER 10001:10001
-ENV HOME=/data XDG_DATA_HOME=/data
+ENV HOME=/data XDG_DATA_HOME=/data \
+    CCACHE_DIR=/opt/ccache \
+    CMAKE_C_COMPILER_LAUNCHER=ccache \
+    CMAKE_CXX_COMPILER_LAUNCHER=ccache
 EXPOSE 8090
 CMD ["vlooper"]

@@ -53,6 +53,7 @@ services:
     volumes:
       - vlooper-data:/data
       - vlooper-conan:/opt/conan2
+      - vlooper-ccache:/opt/ccache
       - ./providers.example.yaml:/etc/vlooper/providers.yaml:ro
     cap_drop:
       - ALL
@@ -66,3 +67,4 @@ volumes:
   postgres-data:
   vlooper-data:
   vlooper-conan:
+  vlooper-ccache:

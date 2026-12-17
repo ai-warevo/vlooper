@@ -22,6 +22,9 @@ _ENV_NAMES = frozenset(
         "LANG",
         "TMPDIR",
         "CONAN_HOME",
+        "CCACHE_DIR",
+        "CMAKE_C_COMPILER_LAUNCHER",
+        "CMAKE_CXX_COMPILER_LAUNCHER",
         "NO_COLOR",
         "HTTP_PROXY",
         "HTTPS_PROXY",
@@ -125,11 +128,15 @@ async def run_check(
     env: Mapping[str, str] | None = None,
 ) -> CheckResult:
     started = time.monotonic()
+    child_env = check_env(env)
+    # Task workspaces have unique paths. Ccache only shares objects across them when
+    # absolute paths under the workspace are relativized to this task's build dir.
+    child_env["CCACHE_BASEDIR"] = str(workspace)
     try:
         proc = await asyncio.create_subprocess_shell(
             spec.command,
             cwd=workspace,
-            env=check_env(env),
+            env=child_env,
             stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
