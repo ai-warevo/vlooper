@@ -189,13 +189,16 @@ async def get_task(pool: asyncpg.Pool, task_id: int) -> Task | None:
 async def next_new_task(
     pool: asyncpg.Pool, open_prs: Mapping[str, Iterable[int]] | None = None
 ) -> Task | None:
-    """Oldest NEW task, holding issues in repositories that still have an open pull request.
+    """Oldest NEW task, continuing work on an open pull request ahead of fresh intake.
 
     Tasks about an existing pull request are exempt: a PR task works on the head branch it
     already has, and an issue task whose own pull request is still open continues the change
     set it already started — without the exemption a stopped task could never be retried.
+    Those tasks also outrank new intake, and issue tasks in repositories that still hold an
+    open pull request wait for the owner's merge, because a second branch would collide.
     """
     open_prs = open_prs or {}
+    own_prs = [f"{repo}#{number}" for repo, numbers in open_prs.items() for number in numbers]
     row = await pool.fetchrow(
         """
         SELECT * FROM tasks
@@ -203,10 +206,11 @@ async def next_new_task(
           AND (kind = 'pr'
                OR repo <> ALL($1::text[])
                OR repo || '#' || pr_number::text = ANY($2::text[]))
-        ORDER BY id LIMIT 1
+        ORDER BY COALESCE(repo || '#' || pr_number::text, '') = ANY($2::text[]) DESC, id
+        LIMIT 1
         """,
         list(open_prs),
-        [f"{repo}#{number}" for repo, numbers in open_prs.items() for number in numbers],
+        own_prs,
     )
     return task_from_row(row) if row is not None else None
 

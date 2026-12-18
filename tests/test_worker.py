@@ -396,6 +396,30 @@ def test_pick_new_task_skips_repositories_with_open_pull_requests(clean_db: str)
     asyncio.run(scenario())
 
 
+def test_pick_new_task_prefers_work_on_an_open_pull_request(clean_db: str) -> None:
+    """Continuing an open pull request outranks fresh intake, even from another repository."""
+
+    async def scenario() -> None:
+        pool = await create_pool(clean_db)
+        try:
+            fresh = await insert_task(pool, repo="other", kind="issue", number=1)
+            stopped = await insert_task(
+                pool, repo=REPO, kind="issue", number=2, state=State.STOPPED, pr_number=18
+            )
+            assert fresh is not None and stopped is not None
+            requeued = await requeue(pool, stopped.id)
+            assert requeued.id > fresh.id
+            picked = await _pick_new_task(pool, ScanResult([], {REPO: frozenset({18})}))
+            assert picked is not None and picked.id == requeued.id
+            # Without an open pull request to continue, intake stays oldest first.
+            idle = await _pick_new_task(pool, ScanResult([], {}))
+            assert idle is not None and idle.id == fresh.id
+        finally:
+            await pool.close()
+
+    asyncio.run(scenario())
+
+
 def test_pick_new_task_requeues_issue_whose_own_pr_is_open(clean_db: str) -> None:
     """A stopped task retried while its own draft PR is still open must not deadlock."""
 
