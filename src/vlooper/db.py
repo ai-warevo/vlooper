@@ -1,7 +1,7 @@
 """PostgreSQL pool and SQL migrations."""
 
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
@@ -186,19 +186,27 @@ async def get_task(pool: asyncpg.Pool, task_id: int) -> Task | None:
     return task_from_row(row) if row is not None else None
 
 
-async def next_new_task(pool: asyncpg.Pool, exclude_repos: Iterable[str] = ()) -> Task | None:
+async def next_new_task(
+    pool: asyncpg.Pool, open_prs: Mapping[str, Iterable[int]] | None = None
+) -> Task | None:
     """Oldest NEW task, holding issues in repositories that still have an open pull request.
 
-    PR tasks are exempt: their own pull request is by definition open, and working on an
-    existing head branch cannot create a second colliding change set.
+    Tasks about an existing pull request are exempt: a PR task works on the head branch it
+    already has, and an issue task whose own pull request is still open continues the change
+    set it already started — without the exemption a stopped task could never be retried.
     """
+    open_prs = open_prs or {}
     row = await pool.fetchrow(
         """
         SELECT * FROM tasks
-        WHERE state = 'NEW' AND (kind = 'pr' OR repo <> ALL($1::text[]))
+        WHERE state = 'NEW'
+          AND (kind = 'pr'
+               OR repo <> ALL($1::text[])
+               OR repo || '#' || pr_number::text = ANY($2::text[]))
         ORDER BY id LIMIT 1
         """,
-        list(exclude_repos),
+        list(open_prs),
+        [f"{repo}#{number}" for repo, numbers in open_prs.items() for number in numbers],
     )
     return task_from_row(row) if row is not None else None
 

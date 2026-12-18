@@ -317,9 +317,9 @@ def test_open_pull_requests_gate_their_repository(
         try:
             scanner = _scanner(pool, gh)
             tools.set_rules("gh", [_REPOS, _ISSUES, {**_PULLS, "stdout": [pr]}])
-            assert (await scanner.scan()).open_pr_repos == frozenset({"demo"})
+            assert (await scanner.scan()).open_prs == {"demo": frozenset({6})}
             tools.set_rules("gh", [_REPOS, _ISSUES, _PULLS])
-            assert (await scanner.scan()).open_pr_repos == frozenset()
+            assert (await scanner.scan()).open_prs == {}
         finally:
             await pool.close()
 

@@ -36,9 +36,9 @@ class Scanner:
 
     T1/T3 insert a task row (idempotent by identity) and are returned once. T2/T4
     triggers are returned until the caller confirms handling with mark_seen(), so a
-    crash between detection and processing cannot lose feedback. The repos that hold an
-    open pull request are reported alongside the triggers so new work is not started in
-    a repository whose previous branch is still unmerged.
+    crash between detection and processing cannot lose feedback. The open pull requests are
+    reported alongside the triggers so a second change set is not started in a repository
+    whose previous pull request is still unmerged.
     """
 
     def __init__(
@@ -58,7 +58,7 @@ class Scanner:
 
     async def scan(self) -> ScanResult:
         triggers: list[Trigger] = []
-        open_pr_repos: set[str] = set()
+        open_prs: dict[str, frozenset[int]] = {}
         tasks_by_pr: dict[tuple[str, int], Task] = {
             (task.repo, task.pr_number): task
             for task in await tasks_with_pr(self._pool)
@@ -68,14 +68,16 @@ class Scanner:
             triggers.extend(await self._scan_issues(repo))
             prs = await self._gh.api_all(f"repos/{self._repos.org}/{repo}/pulls", {"state": "open"})
             if prs:
-                open_pr_repos.add(repo)
+                open_prs[repo] = frozenset(
+                    int(pr["number"]) for pr in prs if pr.get("number") is not None
+                )
             triggers.extend(await self._scan_pr_work(repo, prs, tasks_by_pr))
             triggers.extend(await self._scan_pr_feedback(repo, prs, tasks_by_pr))
         for task in await blocked_issue_tasks(self._pool):
             if self._repos.is_excluded(task.repo):
                 continue
             triggers.extend(await self._scan_blocked_issue(task))
-        return ScanResult(triggers=triggers, open_pr_repos=frozenset(open_pr_repos))
+        return ScanResult(triggers=triggers, open_prs=open_prs)
 
     async def mark_seen(self, trigger: Trigger) -> None:
         if trigger.comment_id is not None:

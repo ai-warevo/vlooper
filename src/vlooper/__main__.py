@@ -63,8 +63,8 @@ async def _pick_new_task(pool: asyncpg.Pool, scan: ScanResult) -> Task | None:
     Starting a second branch in a repository whose previous pull request is unmerged is
     how two change sets end up colliding, so queued issues wait for the owner's merge.
     """
-    task = await next_new_task(pool, exclude_repos=scan.open_pr_repos)
-    if task is None and scan.open_pr_repos:
+    task = await next_new_task(pool, scan.open_prs)
+    if task is None and scan.open_prs:
         held = await next_new_task(pool)
         if held is not None:
             log.info(
@@ -72,7 +72,7 @@ async def _pick_new_task(pool: asyncpg.Pool, scan: ScanResult) -> Task | None:
                 extra={
                     "task_id": held.id,
                     "repo": held.repo,
-                    "open_pr_repos": sorted(scan.open_pr_repos),
+                    "open_prs": {repo: sorted(numbers) for repo, numbers in scan.open_prs.items()},
                 },
             )
     return task

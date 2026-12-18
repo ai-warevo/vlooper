@@ -24,6 +24,7 @@ from vlooper.github.client import Gh, GhAuthError, GhRateLimitError
 from vlooper.github.scanner import Scanner
 from vlooper.metrics import Metrics
 from vlooper.models import ScanResult, State, Task, Trigger
+from vlooper.state import requeue
 from vlooper.telegram.control import Control
 
 
@@ -51,7 +52,7 @@ class RateLimitScanner:
                 reset_at=datetime.now(UTC) + timedelta(seconds=0.01),
             )
         self._stop.set()
-        return ScanResult(triggers=[], open_pr_repos=frozenset())
+        return ScanResult(triggers=[], open_prs={})
 
 
 def test_worker_auth_failure_alerts_and_blocks_intake(tmp_path: Path, clean_db: str) -> None:
@@ -150,9 +151,9 @@ class TriggerScanner:
     async def scan(self) -> ScanResult:
         self.calls += 1
         if self.calls == 1:
-            return ScanResult(triggers=list(self._triggers), open_pr_repos=frozenset())
+            return ScanResult(triggers=list(self._triggers), open_prs={})
         self._stop.set()
-        return ScanResult(triggers=[], open_pr_repos=frozenset())
+        return ScanResult(triggers=[], open_prs={})
 
     async def mark_seen(self, trigger: Trigger) -> None:
         self.seen.append(trigger.comment_id)
@@ -371,22 +372,47 @@ def test_select_resume_groups_by_task_and_state(clean_db: str) -> None:
 
 
 def test_pick_new_task_skips_repositories_with_open_pull_requests(clean_db: str) -> None:
+    gated = {REPO: frozenset({18}), "other": frozenset({9})}
+
     async def scenario() -> None:
         pool = await create_pool(clean_db)
         try:
             held_issue = await insert_task(pool, repo=REPO, kind="issue", number=1)
             other = await insert_task(pool, repo="other", kind="issue", number=2)
             assert held_issue is not None and other is not None
-            ungated = await _pick_new_task(pool, ScanResult([], frozenset()))
+            ungated = await _pick_new_task(pool, ScanResult([], {}))
             assert ungated is not None and ungated.id == held_issue.id
-            picked = await _pick_new_task(pool, ScanResult([], frozenset({REPO})))
+            picked = await _pick_new_task(pool, ScanResult([], {REPO: frozenset({18})}))
             assert picked is not None and picked.id == other.id
-            assert await _pick_new_task(pool, ScanResult([], frozenset({REPO, "other"}))) is None
+            assert await _pick_new_task(pool, ScanResult([], gated)) is None
             # Work on an existing pull request stays pickable while its repository is gated.
             pull = await insert_task(pool, repo=REPO, kind="pr", number=3, pr_number=3)
             assert pull is not None
-            resumed = await _pick_new_task(pool, ScanResult([], frozenset({REPO, "other"})))
+            resumed = await _pick_new_task(pool, ScanResult([], gated))
             assert resumed is not None and resumed.id == pull.id
+        finally:
+            await pool.close()
+
+    asyncio.run(scenario())
+
+
+def test_pick_new_task_requeues_issue_whose_own_pr_is_open(clean_db: str) -> None:
+    """A stopped task retried while its own draft PR is still open must not deadlock."""
+
+    async def scenario() -> None:
+        pool = await create_pool(clean_db)
+        try:
+            stopped = await insert_task(
+                pool, repo=REPO, kind="issue", number=1, state=State.STOPPED, pr_number=18
+            )
+            stranger = await insert_task(pool, repo=REPO, kind="issue", number=2)
+            assert stopped is not None and stranger is not None
+            gate = ScanResult([], {REPO: frozenset({18})})
+            assert await _pick_new_task(pool, gate) is None
+            requeued = await requeue(pool, stopped.id)
+            assert requeued.state is State.NEW
+            picked = await _pick_new_task(pool, gate)
+            assert picked is not None and picked.id == requeued.id
         finally:
             await pool.close()
 
@@ -404,7 +430,7 @@ class GateScanner:
         self.calls += 1
         if self.calls == 2:
             self._stop.set()
-        return ScanResult(triggers=[], open_pr_repos=frozenset({REPO}))
+        return ScanResult(triggers=[], open_prs={REPO: frozenset({18})})
 
     async def mark_seen(self, trigger: Trigger) -> None:
         raise AssertionError("no trigger should be acknowledged")

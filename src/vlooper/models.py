@@ -61,14 +61,16 @@ class Trigger:
 
 @dataclass(frozen=True, slots=True)
 class ScanResult:
-    """Triggers found in one poll plus the repos that still hold an open pull request.
+    """Triggers found in one poll plus the pull requests that are still open per repo.
 
-    ``open_pr_repos`` is what stops new issues from being taken into work while an
-    earlier pull request is unmerged in the same repository.
+    ``open_prs`` is what stops new issues from being taken into work while an earlier pull
+    request is unmerged in the same repository. The numbers matter, not just the fact that
+    something is open: a task whose own pull request is listed there continues work on an
+    existing change set, so it is allowed to run.
     """
 
     triggers: list[Trigger]
-    open_pr_repos: frozenset[str]
+    open_prs: dict[str, frozenset[int]]
 
 
 @dataclass(slots=True)
