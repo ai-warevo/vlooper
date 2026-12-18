@@ -59,6 +59,18 @@ class Trigger:
     review_state: str | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class ScanResult:
+    """Triggers found in one poll plus the repos that still hold an open pull request.
+
+    ``open_pr_repos`` is what stops new issues from being taken into work while an
+    earlier pull request is unmerged in the same repository.
+    """
+
+    triggers: list[Trigger]
+    open_pr_repos: frozenset[str]
+
+
 @dataclass(slots=True)
 class RunUsage:
     cost_usd: float = 0.0

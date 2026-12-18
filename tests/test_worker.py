@@ -17,13 +17,13 @@ from tests.pipeline_support import (
     run_git,
     write_pipeline_opencode,
 )
-from vlooper.__main__ import _select_resume, _worker_loop
+from vlooper.__main__ import _pick_new_task, _select_resume, _worker_loop
 from vlooper.config import ReposConfig
 from vlooper.db import create_pool, get_task, insert_task
 from vlooper.github.client import Gh, GhAuthError, GhRateLimitError
 from vlooper.github.scanner import Scanner
 from vlooper.metrics import Metrics
-from vlooper.models import State, Task, Trigger
+from vlooper.models import ScanResult, State, Task, Trigger
 from vlooper.telegram.control import Control
 
 
@@ -31,7 +31,7 @@ class AuthFailScanner:
     def __init__(self) -> None:
         self.calls = 0
 
-    async def scan(self) -> list[object]:
+    async def scan(self) -> ScanResult:
         self.calls += 1
         raise GhAuthError("HTTP 401: Bad credentials")
 
@@ -42,7 +42,7 @@ class RateLimitScanner:
         self.called_at: list[float] = []
         self._stop = stop
 
-    async def scan(self) -> list[object]:
+    async def scan(self) -> ScanResult:
         self.calls += 1
         self.called_at.append(time.monotonic())
         if self.calls == 1:
@@ -51,7 +51,7 @@ class RateLimitScanner:
                 reset_at=datetime.now(UTC) + timedelta(seconds=0.01),
             )
         self._stop.set()
-        return []
+        return ScanResult(triggers=[], open_pr_repos=frozenset())
 
 
 def test_worker_auth_failure_alerts_and_blocks_intake(tmp_path: Path, clean_db: str) -> None:
@@ -147,12 +147,12 @@ class TriggerScanner:
         self.calls = 0
         self.seen: list[int | None] = []
 
-    async def scan(self) -> list[Trigger]:
+    async def scan(self) -> ScanResult:
         self.calls += 1
         if self.calls == 1:
-            return list(self._triggers)
+            return ScanResult(triggers=list(self._triggers), open_pr_repos=frozenset())
         self._stop.set()
-        return []
+        return ScanResult(triggers=[], open_pr_repos=frozenset())
 
     async def mark_seen(self, trigger: Trigger) -> None:
         self.seen.append(trigger.comment_id)
@@ -364,6 +364,87 @@ def test_select_resume_groups_by_task_and_state(clean_db: str) -> None:
             task, group = selected
             assert task.id == ready.id
             assert [item.comment_id for item in group] == [101, 102]
+        finally:
+            await pool.close()
+
+    asyncio.run(scenario())
+
+
+def test_pick_new_task_skips_repositories_with_open_pull_requests(clean_db: str) -> None:
+    async def scenario() -> None:
+        pool = await create_pool(clean_db)
+        try:
+            held_issue = await insert_task(pool, repo=REPO, kind="issue", number=1)
+            other = await insert_task(pool, repo="other", kind="issue", number=2)
+            assert held_issue is not None and other is not None
+            ungated = await _pick_new_task(pool, ScanResult([], frozenset()))
+            assert ungated is not None and ungated.id == held_issue.id
+            picked = await _pick_new_task(pool, ScanResult([], frozenset({REPO})))
+            assert picked is not None and picked.id == other.id
+            assert await _pick_new_task(pool, ScanResult([], frozenset({REPO, "other"}))) is None
+            # Work on an existing pull request stays pickable while its repository is gated.
+            pull = await insert_task(pool, repo=REPO, kind="pr", number=3, pr_number=3)
+            assert pull is not None
+            resumed = await _pick_new_task(pool, ScanResult([], frozenset({REPO, "other"})))
+            assert resumed is not None and resumed.id == pull.id
+        finally:
+            await pool.close()
+
+    asyncio.run(scenario())
+
+
+class GateScanner:
+    """Reports an open pull request in REPO on every poll."""
+
+    def __init__(self, stop: asyncio.Event) -> None:
+        self._stop = stop
+        self.calls = 0
+
+    async def scan(self) -> ScanResult:
+        self.calls += 1
+        if self.calls == 2:
+            self._stop.set()
+        return ScanResult(triggers=[], open_pr_repos=frozenset({REPO}))
+
+    async def mark_seen(self, trigger: Trigger) -> None:
+        raise AssertionError("no trigger should be acknowledged")
+
+
+def test_worker_holds_queued_task_while_pull_request_is_open(tmp_path: Path, clean_db: str) -> None:
+    settings = _settings(clean_db, tmp_path)
+
+    async def scenario() -> None:
+        pool = await create_pool(clean_db)
+        try:
+            task = await insert_task(pool, repo=REPO, kind="issue", number=1)
+            assert task is not None
+            stop = asyncio.Event()
+            scanner = GateScanner(stop)
+            control = Control()
+
+            async def notify(_task: Task, _note: str | None) -> None:
+                raise AssertionError("gated task must not start")
+
+            async def alert(kind: str, _text: str) -> None:
+                raise AssertionError(f"unexpected alert {kind}")
+
+            await _worker_loop(
+                settings,
+                ReposConfig(org="ai-warevo", exclude=["vpsqa"]),
+                pool,
+                Gh("engineer-test-token", "reviewer-test-token"),
+                cast(Scanner, scanner),
+                control,
+                notify,
+                alert,
+                stop,
+                provider_env={"DEEPSEEK_API_KEY": "worker-test-key"},
+                model_default="deepseek/deepseek-flash#high",
+                model_escalated="deepseek/deepseek-v4-pro#high",
+            )
+            assert scanner.calls == 2
+            final = await get_task(pool, task.id)
+            assert final is not None and final.state is State.NEW and final.attempts == 0
         finally:
             await pool.close()
 

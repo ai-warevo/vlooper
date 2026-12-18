@@ -35,7 +35,11 @@ The task pipeline and worker loop cover the full path: issue or PR task → work
 OpenCode implementation → detected local checks → bounded fix rounds → commit, rebase and
 force-push to the fork → draft PR. They persist transitions, agent runs, check output tails
 and the OpenCode session; a single advisory-lock lease serialises work; a crash recovery
-pass stops interrupted tasks and pushes their WIP branch and draft PR.
+pass stops interrupted tasks and pushes their WIP branch and draft PR. New issue work waits
+behind the merge queue: a repository that still holds an open pull request gets no queued
+issue until that pull request is merged or closed, so two change sets cannot collide. Tasks
+about an existing pull request keep running, as do review fix rounds and blocked-issue
+answers.
 
 The automated review loop uses the built-in `plan` agent to review the full diff on the
 escalated model; one malformed JSON answer is re-asked, and the verdict is posted as a

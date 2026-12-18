@@ -21,7 +21,7 @@ from vlooper.logging import configure_logging, redact
 from vlooper.maintenance import Maintenance
 from vlooper.metrics import Metrics
 from vlooper.model_providers import load_model_providers
-from vlooper.models import State, Task, Trigger
+from vlooper.models import ScanResult, State, Task, Trigger
 from vlooper.pipeline.task import StatusCallback, TaskPipeline
 from vlooper.state import MERGE_WAIT_STATES, task_lease
 from vlooper.telegram.bot import TelegramApp
@@ -55,6 +55,27 @@ async def _select_resume(
             if feedback:
                 return task, feedback
     return None
+
+
+async def _pick_new_task(pool: asyncpg.Pool, scan: ScanResult) -> Task | None:
+    """Next queued task, holding issue work in repositories that still have an open PR.
+
+    Starting a second branch in a repository whose previous pull request is unmerged is
+    how two change sets end up colliding, so queued issues wait for the owner's merge.
+    """
+    task = await next_new_task(pool, exclude_repos=scan.open_pr_repos)
+    if task is None and scan.open_pr_repos:
+        held = await next_new_task(pool)
+        if held is not None:
+            log.info(
+                "queued task held back by an open pull request",
+                extra={
+                    "task_id": held.id,
+                    "repo": held.repo,
+                    "open_pr_repos": sorted(scan.open_pr_repos),
+                },
+            )
+    return task
 
 
 async def _worker_loop(
@@ -101,11 +122,13 @@ async def _worker_loop(
         try:
             scan_started = time.monotonic()
             try:
-                triggers = await scanner.scan()
+                scan = await scanner.scan()
             finally:
                 metrics.record_poll(time.monotonic() - scan_started)
-            resume = None if control.paused else await _select_resume(pool, triggers)
-            task = None if control.paused or resume is not None else await next_new_task(pool)
+            resume = None if control.paused else await _select_resume(pool, scan.triggers)
+            task = (
+                None if control.paused or resume is not None else await _pick_new_task(pool, scan)
+            )
         except GhRateLimitError as exc:
             delay = rate_limit_delay(exc.reset_at, fallback=settings.poll_interval)
             log.warning("github rate limited; backing off", extra={"retry_after": delay})

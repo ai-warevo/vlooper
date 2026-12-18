@@ -70,11 +70,11 @@ def test_t1_issues_are_deduplicated_and_filtered(
         pool = await create_pool(clean_db)
         try:
             scanner = _scanner(pool, gh)
-            triggers = await scanner.scan()
+            triggers = (await scanner.scan()).triggers
             assert [(t.source, t.number) for t in triggers] == [("T1", 1), ("T1", 4)]
             assert triggers[0].task_id > 0
             assert await pool.fetchval("SELECT count(*) FROM tasks") == 2
-            assert await scanner.scan() == []
+            assert (await scanner.scan()).triggers == []
         finally:
             await pool.close()
 
@@ -117,12 +117,12 @@ def test_t3_pr_task_created_once(
         pool = await create_pool(clean_db)
         try:
             scanner = _scanner(pool, gh)
-            triggers = await scanner.scan()
+            triggers = (await scanner.scan()).triggers
             assert [(t.source, t.number) for t in triggers] == [("T3", 5)]
             row = await pool.fetchrow("SELECT kind, branch, pr_number FROM tasks")
             assert row is not None and row["kind"] == "pr"
             assert row["branch"] == "vlooper/5-fix" and row["pr_number"] == 5
-            assert await scanner.scan() == []
+            assert (await scanner.scan()).triggers == []
         finally:
             await pool.close()
 
@@ -161,10 +161,10 @@ def test_foreign_head_pr_is_skipped_once(
         pool = await create_pool(clean_db)
         try:
             scanner = _scanner(pool, gh)
-            assert await scanner.scan() == []
+            assert (await scanner.scan()).triggers == []
             row = await pool.fetchrow("SELECT state FROM tasks WHERE number = 6")
             assert row is not None and row["state"] == "SKIPPED"
-            assert await scanner.scan() == []
+            assert (await scanner.scan()).triggers == []
         finally:
             await pool.close()
 
@@ -242,7 +242,7 @@ def test_t2_feedback_watermark(
                 pool, repo="demo", kind="pr", number=5, branch="vlooper/5-fix", pr_number=5
             )
             scanner = _scanner(pool, gh)
-            triggers = await scanner.scan()
+            triggers = (await scanner.scan()).triggers
             assert [(t.source, t.comment_id) for t in triggers] == [
                 ("T2", 101),
                 ("T2", 103),
@@ -250,7 +250,7 @@ def test_t2_feedback_watermark(
             assert triggers[0].review_state == "CHANGES_REQUESTED"
             for trigger in triggers:
                 await scanner.mark_seen(trigger)
-            assert await scanner.scan() == []
+            assert (await scanner.scan()).triggers == []
         finally:
             await pool.close()
 
@@ -286,10 +286,40 @@ def test_t4_waits_for_blocked_issue_answer(
         try:
             await insert_task(pool, repo="demo", kind="issue", number=1, state=State.BLOCKED)
             scanner = _scanner(pool, gh)
-            triggers = await scanner.scan()
+            triggers = (await scanner.scan()).triggers
             assert [(t.source, t.comment_id, t.task_id) for t in triggers] == [("T4", 201, 1)]
             await scanner.mark_seen(triggers[0])
-            assert await scanner.scan() == []
+            assert (await scanner.scan()).triggers == []
+        finally:
+            await pool.close()
+
+    asyncio.run(scenario())
+
+
+def test_open_pull_requests_gate_their_repository(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clean_db: str
+) -> None:
+    tools = FakeTools(tmp_path)
+    tools.add("gh")
+    tools.install(monkeypatch)
+    pr = {
+        "number": 6,
+        "user": {"login": "stranger"},
+        "assignees": [],
+        "labels": [],
+        "locked": False,
+        "head": {"ref": "feature/x", "repo": {"name": "demo", "owner": {"login": "someone"}}},
+    }
+    gh = Gh("engineer-token", "reviewer-token")
+
+    async def scenario() -> None:
+        pool = await create_pool(clean_db)
+        try:
+            scanner = _scanner(pool, gh)
+            tools.set_rules("gh", [_REPOS, _ISSUES, {**_PULLS, "stdout": [pr]}])
+            assert (await scanner.scan()).open_pr_repos == frozenset({"demo"})
+            tools.set_rules("gh", [_REPOS, _ISSUES, _PULLS])
+            assert (await scanner.scan()).open_pr_repos == frozenset()
         finally:
             await pool.close()
 

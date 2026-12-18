@@ -186,8 +186,20 @@ async def get_task(pool: asyncpg.Pool, task_id: int) -> Task | None:
     return task_from_row(row) if row is not None else None
 
 
-async def next_new_task(pool: asyncpg.Pool) -> Task | None:
-    row = await pool.fetchrow("SELECT * FROM tasks WHERE state = 'NEW' ORDER BY id LIMIT 1")
+async def next_new_task(pool: asyncpg.Pool, exclude_repos: Iterable[str] = ()) -> Task | None:
+    """Oldest NEW task, holding issues in repositories that still have an open pull request.
+
+    PR tasks are exempt: their own pull request is by definition open, and working on an
+    existing head branch cannot create a second colliding change set.
+    """
+    row = await pool.fetchrow(
+        """
+        SELECT * FROM tasks
+        WHERE state = 'NEW' AND (kind = 'pr' OR repo <> ALL($1::text[]))
+        ORDER BY id LIMIT 1
+        """,
+        list(exclude_repos),
+    )
     return task_from_row(row) if row is not None else None
 
 
