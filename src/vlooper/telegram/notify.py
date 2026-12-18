@@ -100,11 +100,16 @@ class Notifier:
     async def notify_task(self, task: Task, note: str | None) -> None:
         text = await views.status_text(self._pool, task, self._settings, note=note)
         await self._show_card(task, text)
-        if task.state in {State.STOPPED, State.FAILED, State.BLOCKED}:
+        link = ""
+        if task.pr_number is not None:
+            link = f" https://github.com/{self._settings.org}/{task.repo}/pull/{task.pr_number}"
+        if task.state is State.READY:
+            await self.alert(
+                State.READY.value.lower(),
+                f"Task #{task.id}: review approved, PR is ready for review.{link}",
+            )
+        elif task.state in {State.STOPPED, State.FAILED, State.BLOCKED}:
             reason = task.last_error or task.state.value
-            link = ""
-            if task.pr_number is not None:
-                link = f" https://github.com/{self._settings.org}/{task.repo}/pull/{task.pr_number}"
             await self.alert(task.state.value.lower(), f"Task #{task.id}: {reason}.{link}")
 
     def _card_keyboard(self, task: Task) -> InlineKeyboardMarkup | None:

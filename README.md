@@ -57,8 +57,10 @@ reviewer token; merge requires an approved, non-draft PR, uses `MERGE_METHOD`
 the bot answers with a hint to update `GH_TOKEN_REVIEWER` in the vault. A Telegram
 request-changes review becomes a T2 fix round for tasks waiting for merge. Digests are
 scheduled at `DIGEST_TIMES` in the configured `TZ`,
-stopped/failed/crash alerts are sent, and owner hints are stored in `kv` and injected into
-the next implement/fix prompt. The auth/billing/disk alert triggers are part of hardening.
+stopped/failed/crash alerts are sent, a `ready` alert is sent when the reviewer approves a
+round and the draft PR is marked ready for review, and owner hints are stored in `kv` and
+injected into the next implement/fix prompt. The auth/billing/disk alert triggers are part
+of hardening.
 The worker also consumes T2 owner feedback on waiting PRs (marks the PR draft, runs a fix
 round, checks, pushes and re-reviews) and T4 answers on blocked issues (adds the answer as
 a hint and resumes implementation). The implementer blocks by ending its final message

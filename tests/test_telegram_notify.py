@@ -191,6 +191,39 @@ def test_stopped_task_also_sends_an_alert(tmp_path: Path, clean_db: str) -> None
     asyncio.run(scenario())
 
 
+def test_ready_task_alerts_that_the_pr_is_ready_for_review(tmp_path: Path, clean_db: str) -> None:
+    async def scenario() -> None:
+        pool = await create_pool(clean_db)
+        try:
+            settings = _settings(clean_db, tmp_path)
+            task = await insert_task(
+                pool,
+                repo="demo",
+                kind="issue",
+                number=1,
+                state=State.READY,
+                pr_number=7,
+            )
+            assert task is not None
+            fake = FakeBot()
+            notifier = Notifier(
+                bot=cast(Bot, fake),
+                pool=pool,
+                settings=settings,
+                interval=0.0,
+            )
+            await notifier.notify_task(task, None)
+            assert len(fake.sent) == 2
+            assert "Alert (ready)" in fake.sent[1]["text"]
+            assert "PR is ready for review" in fake.sent[1]["text"]
+            assert "pull/7" in fake.sent[1]["text"]
+            await notifier.close()
+        finally:
+            await pool.close()
+
+    asyncio.run(scenario())
+
+
 def test_blocked_task_sends_an_alert_with_the_question(tmp_path: Path, clean_db: str) -> None:
     async def scenario() -> None:
         pool = await create_pool(clean_db)
