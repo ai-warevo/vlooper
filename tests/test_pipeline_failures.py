@@ -66,6 +66,76 @@ def test_guard_trip_pushes_wip_and_opens_draft_pr(
     )
 
 
+def test_cancelled_run_without_changes_opens_no_pull_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clean_db: str
+) -> None:
+    """A redeploy cancels the run; an empty marker PR would gate the whole repository."""
+    tools = _tool(tmp_path, monkeypatch, pr_comment=True)
+    settings = _settings(clean_db, tmp_path)
+    workspace = settings.workspace_dir / "demo--issue1"
+    init_git_repos(tmp_path, workspace)
+
+    async def scenario() -> None:
+        pool = await create_pool(clean_db)
+        try:
+            task = await insert_task(pool, repo=REPO, kind="issue", number=1)
+            assert task is not None
+            cancel = asyncio.Event()
+            cancel.set()
+            pipeline = _pipeline(
+                pool,
+                settings,
+                tmp_path,
+                events=[text_event("Working.")],
+                write_after=99,
+            )
+            final = await pipeline.run(task.id, cancel=cancel)
+            assert final.state is State.STOPPED
+            assert final.last_error == "cancelled"
+            assert final.pr_number is None
+        finally:
+            await pool.close()
+
+    asyncio.run(scenario())
+    assert not [call for call in tools.calls("gh") if call["argv"][:2] == ["pr", "create"]]
+    assert "chore(wip)" not in run_git(["log", "--format=%s"], workspace)
+    stopped = _comment_bodies(tools, ["issue", "comment"])
+    assert any("vLooper stopped: `cancelled`" in body for body in stopped)
+
+
+def test_guard_trip_still_opens_a_marker_pull_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clean_db: str
+) -> None:
+    """AGENTS.md §6 keeps the draft PR for guard trips even with no diff, so it is pinned."""
+    tools = _tool(tmp_path, monkeypatch, pr_comment=True)
+    settings = _settings(clean_db, tmp_path, max_steps=2)
+    workspace = settings.workspace_dir / "demo--issue1"
+    init_git_repos(tmp_path, workspace)
+
+    async def scenario() -> None:
+        pool = await create_pool(clean_db)
+        try:
+            task = await insert_task(pool, repo=REPO, kind="issue", number=1)
+            assert task is not None
+            pipeline = _pipeline(
+                pool,
+                settings,
+                tmp_path,
+                events=[step_start(), step_start(), text_event("Still working.")],
+                write_after=99,
+            )
+            final = await pipeline.run(task.id)
+            assert final.state is State.STOPPED
+            assert final.last_error == "steps"
+            assert final.pr_number == 7
+        finally:
+            await pool.close()
+
+    asyncio.run(scenario())
+    assert any(call["argv"][:2] == ["pr", "create"] for call in tools.calls("gh"))
+    assert "chore(wip): steps" in run_git(["log", "--format=%s"], workspace)
+
+
 def test_missing_agent_binary_stops_with_agent_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clean_db: str
 ) -> None:

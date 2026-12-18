@@ -43,7 +43,8 @@ from vlooper.pipeline.workspace import (
 
 log = logging.getLogger(__name__)
 
-_WIP_EMPTY_REASONS = {reason.value for reason in GuardReason} | {"fix_rounds", "cancelled"}
+# Guard trips keep a marker pull request (AGENTS.md §6); other stops do not.
+_WIP_EMPTY_REASONS = {reason.value for reason in GuardReason}
 
 
 class NoChangesError(RuntimeError):
@@ -232,6 +233,9 @@ class Delivery:
         base_ref = f"upstream/{prepared.details.default_branch}"
         if await commits_ahead(workspace, base_ref) == 0:
             if reason not in _WIP_EMPTY_REASONS:
+                # Only a guard trip keeps a marker pull request (AGENTS.md §6). Any other stop
+                # with nothing written leaves none behind: an empty pull request is noise and,
+                # while it stays open, it gates the repository's queued issues.
                 return task
             await commit_all(
                 workspace, f"chore(wip): {reason}", bot_login=self._bot, allow_empty=True

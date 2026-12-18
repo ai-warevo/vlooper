@@ -35,7 +35,9 @@ The task pipeline and worker loop cover the full path: issue or PR task → work
 OpenCode implementation → detected local checks → bounded fix rounds → commit, rebase and
 force-push to the fork → draft PR. They persist transitions, agent runs, check output tails
 and the OpenCode session; a single advisory-lock lease serialises work; a crash recovery
-pass stops interrupted tasks and pushes their WIP branch and draft PR. New issue work waits
+pass stops interrupted tasks and pushes their WIP branch and draft PR, but only when the run
+produced changes — a cancelled redeploy leaves no empty pull request to block the repository.
+New issue work waits
 behind the merge queue: a repository that still holds an open pull request gets no queued
 issue until that pull request is merged or closed, so two change sets cannot collide. Work on
 an already open pull request is the priority: a task whose own draft PR is still open is
